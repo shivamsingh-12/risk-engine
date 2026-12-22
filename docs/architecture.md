@@ -14,7 +14,7 @@ qre is two implementations of the same models, plus the tools built on them.
 | Applications of the models | `credit`, `hedging`, `execution` | same names | Merton credit, deep hedging, Almgren-Chriss |
 | Engine | `engine`, `cpp/apps/qre_run.cpp` | `engine` | config parser, thread pool, the daily risk run, report writer |
 | Streaming | `stream`, `cpp/apps/qre_stream.cpp` | `stream` (the incremental math) | lock-free SPSC queue, latency histogram, incremental VaR, synthetic feed, WebSocket/HTTP server, the pipeline |
-| App | | `web` | local HTTP server, data download, analytics, React front end; starts `qre_stream` for the live panel |
+| App | | `web` | HTTP server, data download, analytics, React front end; starts `qre_stream` for the live panel; `web/demo.py` is the public version |
 
 **Design decisions**
 
@@ -54,3 +54,19 @@ feed thread ──Tick──▶ SpscQueue ──▶ risk thread ──snapshot (
 - `IncrementalRisk` keeps x (exposures), m = Σx, σ² = x'Σx and the scenario losses L = −Rx. A tick in asset i updates them with one column of Σ and one column of R, and resynchronizes from scratch every 100,000 ticks as insurance.
 - The server listens on 127.0.0.1 only and rejects browser origins other than localhost.
 - CI runs the queue, pipeline and server tests under ThreadSanitizer, plus `qre_stream` itself under load.
+
+**The hosted demo (Phase 23)**
+
+```
+merge to main ──▶ GitHub Actions (all jobs) ──green──▶ Render builds the Dockerfile ──/healthz ok──▶ traffic switches
+visitor ──HTTPS──▶ Render's proxy ──▶ qre.web --demo ──▶ baked result | cache | one calculation slot ──▶ qre_run
+                                            └─ /stream/<token>, WebSocket passed through ──▶ that visitor's qre_stream
+```
+
+- `DemoApp` subclasses the local `App`, so both serve the same routes and numbers. It changes what a public server must: where prices come from, how much one visitor can ask for, and what an error reveals.
+- The image has two stages. The compiler stays in the first; the second has Python, numpy, scipy, the two C++ programs and one price file. The examples' results are computed during the build, so a failing engine fails the build, not a visitor.
+- Load is bounded at every step: 64 connections, a request rate per visitor, one calculation at a time with four waiting, a time limit on the engine, 32 MB of cached results, three streams of two minutes. Beyond a limit the answer is 429 or 503 with `Retry-After`, never a growing queue.
+- `qre_stream` still listens on localhost only. The Python server checks the browser's origin and an unguessable token, then copies bytes between the two sockets.
+- React and htm are served from the repo, so the page loads nothing from other sites and its Content-Security-Policy can say so.
+- The container runs as an unprivileged user and also works with a read-only filesystem and no capabilities (`docker-compose.yml`).
+- `/healthz` reports the running commit. `deploy/smoke.py URL` checks a server from outside; CI runs it against the image under 0.1 CPU and 512 MB.

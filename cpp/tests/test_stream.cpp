@@ -326,6 +326,18 @@ TEST(StreamPipeline, LinesSourceMatchesDirectComputation){
     char want[64];
     std::snprintf(want, sizeof want, "\"var_historical\":%.6f", direct.snapshot().var_historical);
     EXPECT_NE(j.find(want), std::string::npos);
+    //Phase 23: the idle sleep is configurable, and changes no numbers
+    o.idle_us = 5000;
+    std::stringstream again(in.str());
+    Pipeline slow(s, o, &again);
+    slow.start();
+    for(int k = 0; k < 500 && !slow.finished(); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    ASSERT_TRUE(slow.finished());
+    EXPECT_NE(slow.json().find(want), std::string::npos);
+    for(const int bad : {0, 100001}){
+        o.idle_us = bad;
+        EXPECT_THROW(Pipeline(s, o, &in), InvalidInputError);
+    }
     EXPECT_THROW(parse_holdings("AAPL"), InvalidInputError);
     EXPECT_THROW(make_setup(t, {{"XXX", 1}}, 250, false, 0.0), InvalidInputError);
     EXPECT_THROW(make_setup(t, {{"AAA", 1}}, 400, false, 0.0), InvalidInputError);

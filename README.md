@@ -2,7 +2,9 @@
 
 qre is a C++23 risk engine with a Python reference implementation of every model. I built it as a learning project, to learn the math used in finance by implementing it from first principles: from probability and linear algebra through option pricing, stochastic volatility, tail risk and credit, to hedging and trade execution.
 
-**Status:** the 18 phases of the original plan are done. The engine prices derivatives, simulates portfolios, forecasts and backtests risk across ten models, and runs as a command-line tool and as a local web app. Phase 19 onward extends it.
+**Status:** the 18 phases of the original plan are done. The engine prices derivatives, simulates portfolios, forecasts and backtests risk across ten models, and runs as a command-line tool and as a web app. Phase 19 onward extends it.
+
+**Live demo:** coming with the first deploy. It runs on a free server that sleeps when idle, so the first visit can take about a minute.
 
 **How it was built**  
 Every phase follows the same order:
@@ -32,7 +34,7 @@ The experiment write-ups (in `cpp/experiments/` and `python_reference/experiment
 | Hedging | deep hedging: a neural-network policy trained to minimize CVaR, with hand-written backpropagation |
 | Execution | Almgren-Chriss optimal liquidation and its efficient frontier |
 | Streaming | `qre_stream`: VaR updated on every price tick in O(N + T), a lock-free single-producer/single-consumer queue, an allocation-free latency histogram, and a WebSocket/HTTP server written from scratch over POSIX sockets |
-| Tools | `qre_run`, a config-driven, multi-threaded daily risk report; `qre_stream`, live risk over WebSocket; a local web app for analyzing, stress-testing and optimizing any portfolio (shorts allowed), with a live stream panel |
+| Tools | `qre_run`, a config-driven, multi-threaded daily risk report; `qre_stream`, live risk over WebSocket; a web app (local or hosted) for analyzing, stress-testing and optimizing any portfolio (shorts allowed), with a live stream panel |
 
 **Quick start**
 
@@ -48,6 +50,10 @@ The experiment write-ups (in `cpp/experiments/` and `python_reference/experiment
     build/apps/qre_stream --data data/market_data/adjusted_close.csv --holdings AAPL=100,JPM=50   # live risk on ws://127.0.0.1:8001
 
 Run these from the repo root. `configs/README.md` documents the run configuration, `python_reference/qre/web/README.md` the app, and `docs/architecture.md` how the pieces fit together. On macOS, if the Apple compiler is too old for C++23, configure with `-DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++`.
+
+To see the app without installing anything but Docker, run the same image as the public demo (stored prices, no downloads):
+
+    docker compose up --build                                 # then open http://localhost:8000
 
 **Roadmap**
 
@@ -79,6 +85,7 @@ Run these from the repo root. `configs/README.md` documents the run configuratio
 | 20 | Stress testing and scenarios; live data in the app | 25: what past crises would do, and what VaR misses | Done |
 | 21 | Portfolio construction, component risk, short positions, 10-day VaR | 26: which methods hold up out of sample | Done |
 | 22 | Streaming risk engine: incremental VaR, lock-free queue, WebSocket server | 27: what each design choice buys in latency | Done |
+| 23 | Hosted demo: Docker image, deploy on every merge, limits for a public server | 28: what serving from a tenth of a CPU takes | Done |
 
 Two changes from the original plan:
 - **Data layer.** I hadn't planned a data layer, but by Phase 7 it was clear it was needed before going further. Real prices have gaps, stale quotes, bad prints and splits, and every later result depends on catching them.
@@ -96,13 +103,14 @@ Two changes from the original plan:
 - **Portfolio construction:** over 20 years out of sample, minimum variance cut volatility by 23 to 53% against equal weights in every universe; mean-variance with historical average returns had the worst risk-adjusted results. In a 60/40 portfolio, stocks carry about 100% of the tail risk.
 - **10-day VaR:** √10 times an adaptive 1-day model was better calibrated than GARCH multi-day forecasts, which relaxed too quickly after calm periods.
 - **Streaming:** updating VaR incrementally costs 0.1 to 0.7 microseconds a tick for books of 10 to 1,000 assets, up to 717 times less than recomputing, and drifts less than 10⁻¹² from the exact value over 10 million ticks. The lock-free queue moved 27 to 53 times more messages a second than a mutex queue.
+- **Hosting:** on a tenth of a CPU core, a full eight-model analysis takes 275 seconds. Computing the examples when the image is built made them take 3 milliseconds, and refusing requests beyond a short queue kept the longest wait at 22 seconds under any load, against 85 and growing without a limit.
 - **Bugs found by experiments, now fixed with regression tests:**
   - GARCH-t degrees of freedom drifting to 10¹⁶
   - a Student-t function that failed on macOS only
   - a GPD fit started outside its support
 
 **Why Python and C++?**  
-Python is for prototyping algorithms and checking closed forms; C++23 is for performance. Every C++ module is checked against its Python counterpart before I treat it as correct, which separates language-level bugs from mathematical errors. CI builds and tests both on Linux and macOS on every push to main, runs the C++ tests again under address and undefined-behavior sanitizers and the threaded code under ThreadSanitizer, and runs a daily risk report through both engines on the real data, failing if they disagree beyond 10⁻⁹.
+Python is for prototyping algorithms and checking closed forms; C++23 is for performance. Every C++ module is checked against its Python counterpart before I treat it as correct, which separates language-level bugs from mathematical errors. CI builds and tests both on Linux and macOS on every push to main, runs the C++ tests again under address and undefined-behavior sanitizers and the threaded code under ThreadSanitizer, and runs a daily risk report through both engines on the real data, failing if they disagree beyond 10⁻⁹. It also builds the demo's Docker image, runs it under the free host's limits and uses it as a visitor would; only a commit that passes everything is deployed.
 
 **Repository layout**
 
@@ -116,5 +124,6 @@ Python is for prototyping algorithms and checking closed forms; C++23 is for per
 | python_reference/qre/ | Python reference implementations, the Python engine and the web app |
 | configs/ | run configurations for qre_run and the app |
 | data/ | the bundled daily prices (six large US stocks, 2021 to 2023) |
+| Dockerfile, docker-compose.yml, render.yaml, deploy/ | the demo image, how it is hosted, and a smoke test that checks a running server from outside |
 | docs/ | architecture, the research question behind each experiment, benchmarks, my progress log |
 | tools/ | data download scripts |

@@ -1,0 +1,21 @@
+# Render Blueprint (Phase 23): Render reads this file and runs the Dockerfile on its free plan.
+# Every merge to main is deployed once the CI checks on that commit pass; a red commit is never deployed.
+services:
+  - type: web
+    name: qre-risk-engine
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    buildFilter:                  # documentation changes do not redeploy
+      paths:
+        - cpp/**
+        - python_reference/qre/**
+        - data/market_data/long_history_close.csv
+        - deploy/requirements.txt
+        - Dockerfile
+        - .dockerignore
+        - render.yaml

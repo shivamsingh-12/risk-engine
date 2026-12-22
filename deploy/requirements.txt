@@ -1,0 +1,3 @@
+# Exact versions for the demo image, so the same commit always builds the same server.
+numpy==2.5.3
+scipy==1.18.1

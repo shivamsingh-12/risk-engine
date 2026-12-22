@@ -1,4 +1,4 @@
-**Portfolio risk app (Phases 15 and 20 to 22)**
+**Portfolio risk app (Phases 15 and 20 to 23)**
 
 An interactive page for testing the risk of any portfolio: enter tickers and weights, and it shows tomorrow's VaR
 and Expected Shortfall from all eight engine models and their combination, volatility (realized, EWMA, GARCH),
@@ -37,6 +37,18 @@ The page opens at http://127.0.0.1:8000/. Options: `--port`, `--qre-run PATH` (d
 `--cache-dir DIR` (default `runs/cache`). Without a built `qre_run` it falls back to the Python engine, which is
 much slower for the GARCH models, so it defaults to the four fast models in that case.
 
+**The public demo (Phase 23)**
+
+    python -m qre.web --demo                    # or docker compose up --build, from the repo root
+
+This is the version on the project's public page. It differs from the local app:
+- Prices come from the stored history (48 tickers, up to its last date). There are no downloads and no live quotes.
+- The example portfolios show all eight models, computed when the image was built. Your own portfolio runs the four fast models.
+- Up to 10 holdings and 5 years of history, and a limit on how many requests one visitor can make.
+- Each visitor gets their own live stream for two minutes.
+
+`demo.py` explains each limit, and Experiment 28 measures why they are needed.
+
 **How it works**
 
 | Piece | File | Job |
@@ -48,7 +60,8 @@ much slower for the GARCH models, so it defaults to the four fast models in that
 | Streaming | streaming.py | starts and stops `qre_stream` and pipes live quotes into it |
 | Engine | runner.py | writes a config, runs `qre_run` (or the Python engine), reads the report files back |
 | Analytics | analytics.py | volatility measures, GARCH persistence, risk contributions, correlations, drawdowns |
-| Front end | static/ | React 18 + htm from unpkg, no build step; plain SVG charts |
+| Public demo | demo.py | the same app with limits for an internet-facing server |
+| Front end | static/ | React 18 + htm (in static/vendor, with their licences), no build step; plain SVG charts |
 
 Notes: weights are relative (they are scaled to sum to 1); negative weights are shorts. History is 2 to 15 years; a ticker that
 listed recently shortens the common history for every holding (stress tests use each holding's own history back

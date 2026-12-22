@@ -1,0 +1,19 @@
+cpus,request,median_ms,max_ms
+2,baked example (8 models),2.7,3.0
+2,own portfolio (4 models),265.2,293.2
+2,stress test,33.6,40.6
+2,same portfolio again,2.8,3.7
+2,"own portfolio, all 8 models (not offered)",10815.3,10815.3
+2,container start to healthy,1381.5,1381.5
+0.5,baked example (8 models),2.8,5.0
+0.5,own portfolio (4 models),518.6,765.9
+0.5,stress test,32.1,38.9
+0.5,same portfolio again,2.6,2.8
+0.5,"own portfolio, all 8 models (not offered)",45820.8,45820.8
+0.5,container start to healthy,1924.7,1924.7
+0.1,baked example (8 models),3.0,99.5
+0.1,own portfolio (4 models),3196.6,3385.8
+0.1,stress test,99.3,203.3
+0.1,same portfolio again,2.6,3.2
+0.1,"own portfolio, all 8 models (not offered)",275399.7,275399.7
+0.1,container start to healthy,13762.2,13762.2

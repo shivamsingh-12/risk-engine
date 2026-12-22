@@ -1,7 +1,7 @@
 //qre_stream: streaming portfolio risk over WebSocket (Phase 22)
 //  qre_stream --data FILE --holdings AAPL=100,JPM=50 [--weights --value 100000] [--source synthetic|stdin]
 //             [--rate 1000] [--speed 0.02] [--confidence 0.99] [--window 250] [--port 8001] [--publish-hz 10]
-//             [--duration SECONDS] [--seed N] [--busy-poll]
+//             [--duration SECONDS] [--seed N] [--busy-poll] [--idle-us 50]
 //Loads the last `window` days of prices for the holdings, then updates the portfolio's value, P&L and 1-day VaR/ES
 //on every price tick and pushes a JSON snapshot to WebSocket clients `publish-hz` times a second.
 //  ws://127.0.0.1:PORT/        the stream (one JSON snapshot per message)
@@ -9,7 +9,8 @@
 //Sources: synthetic (a simulated market with the holdings' covariance, `rate` ticks per second, `speed` simulated
 //trading days per second) or stdin (lines TICKER,PRICE, e.g. live quotes piped in by the app).
 //--busy-poll keeps the risk thread spinning on the queue (lowest latency, one core fully used); by default it
-//spins briefly and then sleeps 50 microseconds at a time when no ticks arrive.
+//spins briefly and then sleeps 50 microseconds at a time when no ticks arrive (--idle-us changes that; the
+//public demo uses 5000, which costs far less CPU and adds a few milliseconds of latency).
 //Exit codes: 0 done, 1 bad input, 2 bad arguments.
 #include <atomic>
 #include <chrono>
@@ -29,7 +30,8 @@ int usage(const std::string& why = ""){
     if(!why.empty()) std::cerr << "qre_stream: " << why << "\n";
     std::cerr << "usage: qre_stream --data FILE --holdings AAPL=100,JPM=50 [--weights --value V] [--source synthetic|stdin]\n"
                  "                  [--rate TICKS_PER_SEC] [--speed DAYS_PER_SEC] [--confidence C] [--window DAYS]\n"
-                 "                  [--port PORT] [--publish-hz HZ] [--duration SECONDS] [--seed N] [--busy-poll]\n";
+                 "                  [--port PORT] [--publish-hz HZ] [--duration SECONDS] [--seed N] [--busy-poll]\n"
+                 "                  [--idle-us MICROSECONDS]\n";
     return 2;
 }
 
@@ -70,6 +72,7 @@ int main(int argc, char** argv){
             else if(a == "--duration") duration = std::stod(next());
             else if(a == "--seed") opt.seed = std::stoull(next());
             else if(a == "--busy-poll") opt.busy_poll = true;
+            else if(a == "--idle-us") opt.idle_us = std::stoi(next());
             else return usage("unknown argument " + a);
         }
     } catch(const std::exception& e){

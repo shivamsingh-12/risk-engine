@@ -38,7 +38,7 @@ def _f(x):
 
 
 def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=None, combination="equal",
-             window=250, burn=100, qre_run=None, keep_dir=None):
+             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None):
     """Returns a dict with next_day, backtest and forecast series, plus which engine ran."""
     models = list(models or ALL_MODELS)
     work = keep_dir or tempfile.mkdtemp(prefix="qre_web_")
@@ -56,7 +56,7 @@ def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=N
             fh.write(text)
         exe = find_qre_run(qre_run)
         if exe:
-            proc = subprocess.run([exe, "--config", conf_path], capture_output=True, text=True)
+            proc = subprocess.run([exe, "--config", conf_path], capture_output=True, text=True, timeout=timeout)
             if proc.returncode != 0:
                 raise RuntimeError(proc.stderr.strip() or "qre_run failed")
             engine = "C++ (qre_run)"
