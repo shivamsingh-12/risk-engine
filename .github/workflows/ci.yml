@@ -117,6 +117,20 @@ jobs:
             --holdings AAPL=100,JPM=50,XOM=80 --port 0 --rate 50000 --duration 5 2> tsan.log
           ! grep -q "ThreadSanitizer" tsan.log
 
+  #Phase 23: build the demo image, run it under the free host's limits (0.1 CPU, 512 MB) and use it as a visitor would.
+  #Render deploys a commit on main only when every job here has passed (render.yaml).
+  demo-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Smoke test
+        run: python3 deploy/smoke.py http://localhost:8000
+      - name: Server log
+        if: failure()
+        run: docker compose logs
+
   #Line coverage of the C++ headers by the C++ tests, and of the Python package by the Python tests.
   #The numbers go to the job summary; the HTML report is an artifact.
   coverage:
