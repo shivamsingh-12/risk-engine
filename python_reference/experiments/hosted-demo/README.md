@@ -73,6 +73,7 @@ Part 3: one live stream:
 - **Host:** the limits are Docker's on my build machine. The real host has a different processor, shares it with others, and adds network time and a wake-up after 15 idle minutes.
 - **Load:** one 90-second run per setting, from the same machine as the server. The differences between the two servers are large, but small differences between rows are noise.
 - **Visitors:** simulated ones never give up and never repeat a portfolio, which is harsher than real use.
+- **Prices:** measured with the history ending 13 November 2026. Since then the stored file grows by one row a trading day (about 250 a year on 5,500), which does not change these results.
 - **One server:** the cache, the queue and the streams live in one process's memory. A second server would not share them; that is what a database and a job queue are for (Phase 25).
 
 **Conclusion**  

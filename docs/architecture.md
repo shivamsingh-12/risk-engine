@@ -69,4 +69,5 @@ visitor ──HTTPS──▶ Render's proxy ──▶ qre.web --demo ──▶ b
 - `qre_stream` still listens on localhost only. The Python server checks the browser's origin and an unguessable token, then copies bytes between the two sockets.
 - React and htm are served from the repo, so the page loads nothing from other sites and its Content-Security-Policy can say so.
 - The container runs as an unprivileged user and also works with a read-only filesystem and no capabilities (`docker-compose.yml`).
+- Prices stay current without visitors causing downloads: a scheduled workflow appends each trading day's closes (checked against the stored returns), builds and smoke-tests the image, commits, and starts a deploy through Render's deploy hook, because commits pushed by a workflow do not start CI and Render deploys only after CI passes.
 - `/healthz` reports the running commit. `deploy/smoke.py URL` checks a server from outside; CI runs it against the image under 0.1 CPU and 512 MB.

@@ -42,7 +42,9 @@ much slower for the GARCH models, so it defaults to the four fast models in that
     python -m qre.web --demo                    # or docker compose up --build, from the repo root
 
 This is the version on the project's public page. It differs from the local app:
-- Prices come from the stored history (48 tickers, up to its last date). There are no downloads and no live quotes.
+- Prices come from the stored history (48 tickers). A scheduled GitHub Action appends each trading day's closes in the
+  evening and redeploys the demo (`tools/update_prices.py`, `.github/workflows/update-prices.yml`). Visitors never
+  trigger a download, and prices do not move during the day.
 - The example portfolios show all eight models, computed when the image was built. Your own portfolio runs the four fast models.
 - Up to 10 holdings and 5 years of history, and a limit on how many requests one visitor can make.
 - Each visitor gets their own live stream for two minutes.
