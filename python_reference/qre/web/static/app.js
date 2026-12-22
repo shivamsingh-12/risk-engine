@@ -163,7 +163,7 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply }) 
     <div class="row2">
       <div><label>Data source</label>
         <select value=${source} onChange=${(e) => setSource(e.target.value)}>
-          ${demo ? html`<option value="stored">Stored prices to ${demo.data_to}</option>` : html`
+          ${demo ? html`<option value="stored">Daily closes to ${demo.data_to}</option>` : html`
           <option value="yahoo">Yahoo Finance${status && !status.yfinance ? " (needs yfinance)" : ""}</option>
           <option value="bundled">Bundled 6 stocks (offline)</option>`}
         </select></div>
@@ -603,7 +603,7 @@ function App() {
   return html`<div>
     <header><h1>qre · Portfolio risk</h1><span class="sub">VaR, Expected Shortfall and volatility for any portfolio</span>
       <span class="pill">${status ? status.engine : "connecting…"}</span></header>
-    ${status && status.demo ? html`<div class="demobar"><b>Public demo.</b> Prices are stored daily closes to ${status.demo.data_to}, not live. For any ticker, all eight models and live quotes, run it yourself: <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">source on GitHub</a>. Not investment advice.</div>` : null}
+    ${status && status.demo ? html`<div class="demobar"><b>Public demo.</b> Daily closes, updated each trading evening; latest close ${status.demo.data_to}. Prices do not move during the day. For any ticker, all eight models and live quotes, run it yourself: <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">source on GitHub</a>. Not investment advice.</div>` : null}
     <div class="layout">
       <${PortfolioForm} status=${status} examples=${examples} onRun=${run} busy=${busy} live=${live} setLive=${setLive} apply=${apply} />
       <div class="main">

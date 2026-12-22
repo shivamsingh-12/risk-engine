@@ -2,6 +2,7 @@
 
     python deploy/smoke.py http://localhost:8000
     python deploy/smoke.py https://YOUR-APP.onrender.com --wait 180      (a sleeping free server needs about a minute)
+    python deploy/smoke.py URL --version SHA --wait 1500                  after a deploy: wait until SHA is serving
 
 Standard library only. Exit code 0 if every check passes.
 """
@@ -68,7 +69,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("url")
     p.add_argument("--wait", type=float, default=60, help="seconds to wait for the server to wake up")
-    p.add_argument("--version", help="fail unless /healthz reports this git commit")
+    p.add_argument("--version", help="wait (up to --wait) until /healthz reports this git commit")
+    p.add_argument("--max-age-days", type=int, help="fail if the newest stored close is older than this")
     a = p.parse_args()
     base = a.url.rstrip("/")
     failed = []
@@ -84,17 +86,19 @@ def main():
 
     def health():
         end = time.monotonic() + a.wait
+        version = None
         while True:
             try:
                 code, _, body = call(base, "/healthz", timeout=70)
                 if code == 200 and json.loads(body).get("ok"):
-                    break
+                    version = json.loads(body)["version"]
+                    if not a.version or version == a.version:
+                        break
             except (OSError, ValueError):
                 code = None
-            assert time.monotonic() < end, f"not healthy after {a.wait:.0f} s (last status {code})"
-            time.sleep(2)
-        version = json.loads(body)["version"]
-        assert not a.version or version == a.version, f"running {version}, expected {a.version}"
+            assert time.monotonic() < end, (f"running {version}, expected {a.version}" if version else
+                                            f"not healthy after {a.wait:.0f} s (last status {code})")
+            time.sleep(2 if version is None else 15)
         return f"version {version[:12]}"
 
     def page():
@@ -110,6 +114,10 @@ def main():
         state["examples"] = json.loads(call(base, "/api/examples")[2])
         assert st["engine"].startswith("C++"), st["engine"]
         assert st["stream"]["available"] and st["demo"]["tickers"]
+        if a.max_age_days is not None:
+            import datetime as dt
+            age = (dt.date.today() - dt.date.fromisoformat(st["demo"]["data_to"])).days
+            assert age <= a.max_age_days, f"newest close is {age} days old"
         return f"prices to {st['demo']['data_to']}, {len(st['demo']['tickers'])} tickers"
 
     def analyze(req, models):
