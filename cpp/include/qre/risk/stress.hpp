@@ -197,7 +197,10 @@ namespace qre::risk{
             for(Eigen::Index q = 0; q < k; ++q) sss(p, q) = cov(ip, shocked[static_cast<std::size_t>(q)]);
         }
         const Eigen::LLT<Eigen::MatrixXd> llt(sss);
-        if(llt.info() != Eigen::Success)
+        //An exactly singular matrix can still factor with a pivot of ~1e-17 after rounding, depending on the
+        //platform, so test the pivots against the variances too (matches the Python reference)
+        if(llt.info() != Eigen::Success ||
+           llt.matrixL().toDenseMatrix().diagonal().array().square().minCoeff() <= 1e-12 * sss.diagonal().maxCoeff())
             throw InvalidInputError("the shocked assets' covariance is singular (two shocked assets move identically?)");
         Shock out;
         out.shocked = shocked;

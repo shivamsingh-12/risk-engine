@@ -102,6 +102,9 @@ def test_conditional_shock_caps_at_minus_100_and_validates():
     assert sh.mean[1] == -1.0
     with pytest.raises(ValueError):
         st.conditional_shock(np.ones((2, 2)) * 1e-4, [0, 1], [-0.1, -0.1])      # singular
+    for rho in (1.0, 1.0 - 1e-15):                      # singular, or singular after rounding (factors on macOS)
+        with pytest.raises(ValueError, match="singular"):
+            st.conditional_shock(bivariate(0.01, 0.02, rho), [0, 1], [-0.1, -0.1])
     with pytest.raises(ValueError):
         st.conditional_shock(cov, [0, 0], [-0.1, -0.1])
     with pytest.raises(ValueError):
