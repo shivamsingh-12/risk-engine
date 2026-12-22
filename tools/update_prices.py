@@ -22,6 +22,9 @@ from qre.data import hardening as hd          # noqa: E402
 from qre.data import update as up             # noqa: E402
 
 PATH = os.path.join(ROOT, "data", "market_data", "long_history_close.csv")
+#Never updated. PARA: since late October 2026 the symbol returns another security's prices (from $0.42 to $0.02);
+#Paramount's history before then stays in the file.
+SKIP = ("PARA",)
 
 
 def download(tickers, start):
@@ -46,7 +49,7 @@ def main():
         cut = [i for i, d in enumerate(dates) if d < now.date().isoformat()]
         dates, prices = [dates[i] for i in cut], prices[cut]
     try:
-        rows, notes = up.extend(table.dates, table.tickers, table.prices, dates, cols, prices)
+        rows, notes = up.extend(table.dates, table.tickers, table.prices, dates, cols, prices, skip=SKIP)
     except up.UpdateError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1

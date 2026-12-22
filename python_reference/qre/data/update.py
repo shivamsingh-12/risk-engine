@@ -22,11 +22,12 @@ class UpdateError(ValueError):
 
 
 def extend(dates, tickers, prices, src_dates, src_tickers, src_prices, proxy="SPY", max_return_gap=0.005,
-           max_move=0.5, min_overlap=3, max_skipped=5, unbounded=("^VIX",)):
+           max_move=0.5, min_overlap=3, max_skipped=5, unbounded=("^VIX",), skip=()):
     """dates/tickers/prices: the stored history (T x N, NaN for no price). src_*: a recent window from the source,
     starting before the last stored date. Returns (rows, notes): rows = [(date, [one value per stored ticker])] to
     append after the last stored date, only for days on which `proxy` traded. notes: one line per ticker left blank.
-    A day's move above `max_move` leaves the ticker blank, except for `unbounded` ones (the VIX can rise 100% in a day)."""
+    A day's move above `max_move` leaves the ticker blank, except for `unbounded` ones (the VIX can rise 100% in a day).
+    Tickers in `skip` always get blanks."""
     prices = np.asarray(prices, dtype=float)
     src = np.asarray(src_prices, dtype=float)
     if proxy not in src_tickers or proxy not in tickers:
@@ -55,6 +56,8 @@ def extend(dates, tickers, prices, src_dates, src_tickers, src_prices, proxy="SP
     srow = {d: i for i, d in enumerate(s_dates)}
     skipped = []
     for j, t in enumerate(tickers):
+        if t in skip:
+            continue
         if t not in col:
             notes.append(f"{t}: not in the download, left blank")
             continue

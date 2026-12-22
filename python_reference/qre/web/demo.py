@@ -69,15 +69,22 @@ class Rejected(Exception):
         self.code, self.retry_after = code, int(max(1, retry_after))
 
 
+#In the stored file but not offered: since late October 2026 PARA's prices are another security's (tools/update_prices.py)
+EXCLUDED = {"PARA": "PARA's recent prices belong to a different security, so the demo does not offer it"}
+
+
 class StoredPrices:
     """The stored history, parsed once. Same interface as a price fetcher."""
 
     def __init__(self, path=data.LONG_HISTORY):
         self.table = hd.load_price_csv(path)
-        self.tickers = [t for t in self.table.tickers if not t.startswith("^")]
+        self.tickers = [t for t in self.table.tickers if not t.startswith("^") and t not in EXCLUDED]
         self.last_date = dt.date.fromisoformat(self.table.dates[-1])
 
     def __call__(self, tickers, start, end):
+        for t in tickers:
+            if t in EXCLUDED:
+                raise data.DataError(EXCLUDED[t])
         missing = [t for t in tickers if t not in self.table.tickers]
         if missing:
             raise data.DataError(f"{', '.join(missing)} not in the demo's {len(self.tickers)} tickers. "
