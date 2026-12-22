@@ -1,0 +1,72 @@
+name: Update prices
+
+#Each trading evening: append the day's closes to the stored price file, check that the demo still works with them,
+#commit, and redeploy the public demo. A refused download changes nothing and fails the run (GitHub emails the owner).
+on:
+  schedule:
+    - cron: "17 23 * * 1-5"         #23:17 UTC: 6:17 pm New York in winter, 7:17 pm in summer, after the close
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEMO_URL: https://qre-risk-engine.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download and append new closes
+        id: update
+        run: |
+          pip install numpy yfinance
+          python3 tools/update_prices.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the demo with the new prices and check it
+        if: steps.update.outputs.updated == 'true'
+        run: |
+          docker compose up --build --detach --wait --wait-timeout 180
+          python3 deploy/smoke.py http://localhost:8000 --max-age-days 7
+          docker compose down
+
+      - name: Commit
+        id: commit
+        if: steps.update.outputs.updated == 'true'
+        env:
+          LAST: ${{ steps.update.outputs.last }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/market_data/long_history_close.csv
+          git commit -m "Data: prices to $LAST"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      #A commit pushed by this workflow starts no other workflow, so Render (which deploys after CI passes) would not
+      #see it. The deploy hook starts the deploy instead; then wait until the live site serves the new commit.
+      - name: Deploy and check the live site
+        if: steps.update.outputs.updated == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK is not set, so the new prices are committed but not deployed"
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+          python3 deploy/smoke.py "$DEMO_URL" --version "$SHA" --wait 1500 --max-age-days 7
