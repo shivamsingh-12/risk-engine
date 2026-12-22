@@ -1,0 +1,7 @@
+mode,visitors,answered_per_min,refused_per_min,wait_p50_s,wait_max_s,example_p50_s,example_max_s,examples_opened,healthz_p50_s,healthz_max_s,largest_process_mb
+protected,2,13.3,0.0,3.4,7.61,0.29,1.1,17,0.1,0.9,123
+protected,8,15.3,21.3,17.89,20.2,0.19,0.9,18,0.2,0.5,124
+protected,24,14.7,202.7,19.81,21.8,0.21,1.4,17,0.2,0.8,123
+unprotected,2,9.3,0.0,7.3,9.29,6.6,8.7,8,0.2,0.6,120
+unprotected,8,13.3,0.0,28.0,32.51,27.79,30.3,3,0.1,0.6,120
+unprotected,24,16.0,0.0,47.48,85.06,5.39,5.39,1,0.2,0.79,121

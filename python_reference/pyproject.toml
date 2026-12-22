@@ -21,7 +21,7 @@ qre-run-py = "qre.engine.run:main"
 include = ["qre*"]
 
 [tool.setuptools.package-data]
-"qre.web" = ["static/*", "README.md"]
+"qre.web" = ["static/*", "static/vendor/*", "README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

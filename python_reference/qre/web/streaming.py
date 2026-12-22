@@ -32,17 +32,19 @@ def find_qre_stream(path=None):
 
 
 class StreamManager:
-    def __init__(self, exe=None, quotes=None, poll_s=5.0):
+    def __init__(self, exe=None, quotes=None, poll_s=5.0, duration=0, idle_us=50, publish_hz=10, at_exit=True):
         self.exe = exe
         self.quotes = quotes or data.yfinance_quotes
         self.poll_s = poll_s
+        self.extra = ["--duration", str(duration), "--idle-us", str(idle_us), "--publish-hz", str(publish_hz)]
         self.lock = threading.Lock()
         self.proc = None
         self.info = None
         self.tmp = None
         self._feeder = None
         self._stop_feed = threading.Event()
-        atexit.register(self.stop)
+        if at_exit:
+            atexit.register(self.stop)
 
     def status(self):
         with self.lock:
@@ -65,7 +67,7 @@ class StreamManager:
         holdings = ",".join(f"{t}={w!r}" for t, w in zip(tickers, weights))
         cmd = [exe, "--data", csv_path, "--holdings", holdings, "--weights", "--value", repr(float(value)),
                "--port", "0", "--window", "250", "--source", "synthetic" if source == "simulated" else "stdin",
-               "--rate", repr(float(rate)), "--speed", repr(float(speed))]
+               "--rate", repr(float(rate)), "--speed", repr(float(speed)), *self.extra]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if source == "live" else subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
         line = proc.stdout.readline()                       # "qre_stream: listening on 127.0.0.1:PORT (...)"

@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies.
+*
+!cpp
+!python_reference/qre
+!data/market_data/long_history_close.csv
+!deploy/requirements.txt
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+cpp/build*

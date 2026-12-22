@@ -171,7 +171,7 @@ def test_http_server(tmp_path, python_engine):
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
         page = urllib.request.urlopen(base + "/").read().decode()
-        assert "app.js" in page and "react@18.3.1" in page
+        assert "app.js" in page and "vendor/react.production.min.js" in page and "https://" not in page
         assert urllib.request.urlopen(base + "/app.js").headers["Content-Type"].endswith("javascript")
         assert json.load(urllib.request.urlopen(base + "/api/status"))["engine"] == "Python reference"
         assert len(json.load(urllib.request.urlopen(base + "/api/examples"))) >= 4

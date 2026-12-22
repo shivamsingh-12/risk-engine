@@ -1,0 +1,13 @@
+# docker compose up --build        then open http://localhost:8000
+# The limits are the free host's (Phase 23), so what is slow there is slow here too. Remove them for full speed.
+services:
+  demo:
+    build: .
+    ports: ["8000:10000"]
+    cpus: 0.1
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

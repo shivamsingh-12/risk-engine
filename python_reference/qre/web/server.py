@@ -16,13 +16,15 @@
 
 Weights are relative and scaled to sum to 100%; negative weights are short positions (Phase 21).
 
-Binds to 127.0.0.1 by default: this is a local tool, not a public service. Analyses run one at a time (the C++
-engine already uses every core).
+Binds to 127.0.0.1 by default: this is a local tool. Analyses run one at a time (the C++ engine already uses every
+core). The public demo (Phase 23, qre.web.demo) serves the same routes with limits, and adds GET /stream/<token>, a
+WebSocket passed through to that visitor's qre_stream. GET /healthz answers {"ok": true} in both.
 """
 import json
 import math
 import mimetypes
 import os
+import signal
 import threading
 import datetime as dt
 import time
@@ -62,8 +64,11 @@ def _clean_json(x):
 
 
 class App:
+    public = False                 # True for the internet-facing demo: hides internal errors, logs requests
+    engine_timeout = None
+
     def __init__(self, cache_dir, fetchers=None, qre_run=None, quotes=None, clock=None, qre_stream=None):
-        self.cache = data.PriceCache(cache_dir)
+        self.cache = data.PriceCache(cache_dir) if cache_dir else None      # the demo brings its own
         self.fetchers = fetchers or {"yahoo": data.yfinance_fetcher, "bundled": data.bundled_fetcher}
         self.stress_fetchers = {"bundled": data.long_history_fetcher}
         if "yahoo" in self.fetchers:
@@ -84,7 +89,25 @@ class App:
             yf = False
         exe = runner.find_qre_run(self.qre_run)
         return {"engine": "C++ (qre_run)" if exe else "Python reference", "qre_run": exe, "yfinance": yf,
-                "default_models": "all" if exe else "fast", "stream": self.streams.status()}
+                "default_models": "all" if exe else "fast", "stream": self._stream_status()}
+
+    def _stream_status(self):
+        return self.streams.status()
+
+    def examples(self):
+        return EXAMPLES
+
+    def stream_stop(self, req):
+        return self.streams.stop()
+
+    def close(self):
+        self.streams.stop()
+
+    def admit(self, path, headers, peer):          # the demo limits requests here
+        pass
+
+    def log(self, **fields):                       # quiet locally; the demo writes one JSON line per request
+        pass
 
     @staticmethod
     def _holdings(req):
@@ -162,7 +185,7 @@ class App:
         t1 = time.perf_counter()
         with self.lock:
             risk = runner.run_risk(dates, tickers, prices, weights, conf, MODEL_SETS[mset], combination,
-                                   qre_run=self.qre_run)
+                                   qre_run=self.qre_run, timeout=self.engine_timeout)
         t2 = time.perf_counter()
         stats = analytics.analyze(dates, tickers, prices, weights)
         t3 = time.perf_counter()
@@ -289,69 +312,173 @@ class App:
         return _clean_json(out)
 
 
+CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'{ws}; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
 def make_handler(app):
+    # locally the page talks to qre_stream directly on its own localhost port; the demo's stream is same-origin
+    headers = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
+               "Content-Security-Policy": CSP.format(ws="" if app.public else " ws://127.0.0.1:*")}
+    routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize,
+              "/api/stream/start": app.stream_start, "/api/stream/stop": app.stream_stop}
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "qre-web/1.0"
+        sys_version = ""
+        timeout = 30                           # seconds to wait for a slow or silent client
 
         def log_message(self, fmt, *args):     # quiet; errors are returned to the browser
             pass
 
-        def _send(self, code, body, ctype="application/json"):
+        def _send(self, code, body, ctype="application/json", extra=None):
             payload = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.code = code
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Cache-Control", "no-store")
+            for k, v in {"Cache-Control": "no-store", **headers, **(extra or {})}.items():
+                self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(payload)
+            if self.command != "HEAD":
+                self.wfile.write(payload)
+
+        def _logged(self, serve):
+            t0 = time.perf_counter()
+            self.code = 0
+            path = self.path.split("?", 1)[0]
+            try:
+                serve(path)
+            except (ConnectionError, TimeoutError):
+                self.code = self.code or 499                    # the visitor went away
+            finally:
+                if path != "/healthz":
+                    shown = "/stream/…" if path.startswith("/stream/") else path[:80]     # tokens stay out of logs
+                    app.log(method=self.command, path=shown, status=self.code,
+                            ms=round(1000 * (time.perf_counter() - t0), 1))
 
         def do_GET(self):
-            path = self.path.split("?", 1)[0]
+            self._logged(self._get)
+
+        do_HEAD = do_GET
+
+        def do_POST(self):
+            self._logged(self._post)
+
+        def _get(self, path):
+            if path == "/healthz":
+                return self._send(200, {"ok": True, "version": getattr(app, "version", "local")})
             if path == "/api/status":
                 return self._send(200, app.status())
             if path == "/api/examples":
-                return self._send(200, EXAMPLES)
+                return self._send(200, app.examples())
+            if app.public and path.startswith("/stream/"):
+                return self._stream(path[len("/stream/"):])
             name = "index.html" if path in ("/", "") else path.lstrip("/")
             full = os.path.normpath(os.path.join(STATIC, name))
             if not full.startswith(STATIC + os.sep) or not os.path.isfile(full):
                 return self._send(404, {"error": "not found"})
             with open(full, "rb") as fh:
-                self._send(200, fh.read(), mimetypes.guess_type(full)[0] or "application/octet-stream")
+                body = fh.read()
+            cache = {"Cache-Control": "public, max-age=604800"} if name.startswith("vendor/") else None
+            self._send(200, body, mimetypes.guess_type(full)[0] or "application/octet-stream", cache)
 
-        def do_POST(self):
-            routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize,
-                      "/api/stream/start": app.stream_start, "/api/stream/stop": lambda req: app.streams.stop()}
-            if self.path not in routes:
+        def _stream(self, token):
+            from qre.web import demo
+            if (self.headers.get("Upgrade") or "").lower() != "websocket":
+                return self._send(400, {"error": "this address is a WebSocket"})
+            if not demo.same_origin(self.headers):
+                return self._send(403, {"error": "origin not allowed"})
+            port = app.streams.connect(token)
+            if port is None:
+                return self._send(404, {"error": "no such stream"})
+            self.close_connection = True
+            self.code = 101
+            try:
+                demo.relay_websocket(self.connection, self.headers, port, app.streams.life_s + 10)
+            except (OSError, ValueError):
+                pass                                             # either side closed, or a malformed handshake
+            finally:
+                app.streams.stop(token)
+
+        def _post(self, path):
+            if path not in routes:
                 return self._send(404, {"error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
+                if n < 0:
+                    raise data.DataError("bad Content-Length")
                 if n > 100_000:
                     return self._send(413, {"error": "request too large"})
+                app.admit(path, self.headers, self.client_address[0])
                 req = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(req, dict):
                     raise data.DataError("request must be a JSON object")
-                return self._send(200, routes[self.path](req))
+                return self._send(200, routes[path](req))
             except (data.DataError, json.JSONDecodeError) as e:
                 return self._send(400, {"error": str(e)})
+            except (ConnectionError, TimeoutError):
+                raise
             except Exception as e:                  # engine or unexpected failure: report, keep serving
-                return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+                if hasattr(e, "retry_after"):       # demo.Rejected: busy or over a limit
+                    return self._send(e.code, {"error": str(e)}, extra={"Retry-After": str(e.retry_after)})
+                app.log(error=f"{type(e).__name__}: {e}"[:500], path=path)
+                msg = "something went wrong on the server" if app.public else f"{type(e).__name__}: {e}"
+                return self._send(500, {"error": msg})
     return Handler
 
 
-def serve(host="127.0.0.1", port=8000, cache_dir=None, qre_run=None, open_browser=False, qre_stream=None):
-    cache_dir = cache_dir or os.path.join(data.REPO_ROOT, "runs", "cache")
-    app = App(cache_dir, qre_run=qre_run, qre_stream=qre_stream)
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+class Server(ThreadingHTTPServer):
+    """One thread per connection, up to max_connections; further ones are closed at once."""
+    daemon_threads = True
+
+    def __init__(self, address, handler, max_connections=64):
+        self.slots = threading.BoundedSemaphore(max_connections)
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):
+        pass                                       # a dropped connection is not news
+
+
+def serve(host="127.0.0.1", port=8000, cache_dir=None, qre_run=None, open_browser=False, qre_stream=None, demo=False):
+    if demo:
+        from qre.web.demo import DemoApp
+        app = DemoApp(os.environ.get("QRE_BAKED"), qre_run, qre_stream, version=os.environ.get("RENDER_GIT_COMMIT"))
+    else:
+        cache_dir = cache_dir or os.path.join(data.REPO_ROOT, "runs", "cache")
+        app = App(cache_dir, qre_run=qre_run, qre_stream=qre_stream)
+    httpd = Server((host, port), make_handler(app))
     url = f"http://{host}:{httpd.server_address[1]}/"
     st = app.status()
-    print(f"qre portfolio risk app at {url}  (engine: {st['engine']}, yfinance: {'yes' if st['yfinance'] else 'no'})")
+    print(f"qre portfolio risk app at {url}  (engine: {st['engine']}, "
+          + ("public demo)" if demo else f"yfinance: {'yes' if st['yfinance'] else 'no'})"), flush=True)
     if open_browser:
         import webbrowser
         webbrowser.open(url)
+
+    def terminate(*_):                             # docker stop and the host's deploys send SIGTERM
+        raise KeyboardInterrupt
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, terminate)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        app.streams.stop()
+        app.close()
         httpd.server_close()

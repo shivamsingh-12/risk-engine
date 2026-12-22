@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -106,6 +107,7 @@ namespace qre::stream{
         long long resync_every = 100000;        //ticks between full recomputations
         std::size_t queue_capacity = 1 << 16;
         std::uint64_t seed = 1;
+        int idle_us = 50;                       //sleep between checks of an empty queue; larger = less CPU, more latency
         bool busy_poll = false;                 //risk thread spins on an empty queue: lowest latency, one core at 100%
     };
 
@@ -116,6 +118,7 @@ namespace qre::stream{
               risk_(s_.shares, s_.prices, s_.cov, s_.scenarios, opt.confidence){
             if(o_.source != "synthetic" && o_.source != "lines") throw InvalidInputError("source must be synthetic or lines");
             if(o_.source == "lines" && !lines_) throw InvalidInputError("the lines source needs an input stream");
+            if(o_.idle_us < 1 || o_.idle_us > 100000) throw InvalidInputError("idle sleep must be 1 to 100000 microseconds");
             if(!(o_.publish_hz > 0.0 && o_.publish_hz <= 1000.0)) throw InvalidInputError("publish rate must be in (0, 1000] per second");
             for(std::size_t i = 0; i < s_.tickers.size(); ++i) index_[s_.tickers[i]] = static_cast<std::uint32_t>(i);
             publish(risk_.snapshot(), 0.0);
@@ -166,7 +169,7 @@ namespace qre::stream{
                     if(o_.rate > 0.0){
                         //pace in small batches: emit what the schedule says is due, then sleep briefly
                         const auto due = static_cast<std::uint64_t>(static_cast<double>(now_ns() - t0) * 1e-9 * o_.rate);
-                        if(seq >= due){ std::this_thread::sleep_for(std::chrono::microseconds(200)); continue; }
+                        if(seq >= due){ std::this_thread::sleep_for(std::chrono::microseconds(std::max(200, o_.idle_us))); continue; }
                     }
                     if(!push(feed.next())) return;
                 }
@@ -205,7 +208,7 @@ namespace qre::stream{
                     if(stop_ || (feed_done_ && q_.size() == 0)) break;
                     //briefly spin, then sleep: low latency when busy, little CPU when idle (or always spin)
                     if(o_.busy_poll || ++idle < 2000) continue;
-                    std::this_thread::sleep_for(std::chrono::microseconds(50));
+                    std::this_thread::sleep_for(std::chrono::microseconds(o_.idle_us));
                 }
                 const std::int64_t now = now_ns();
                 if(now >= next_pub){

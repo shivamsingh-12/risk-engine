@@ -1,5 +1,6 @@
 // Phase 15: front end of the portfolio risk app. React 18 + htm (JSX-like templates without a build step).
 // Talks to the local server: GET /api/status, GET /api/examples, POST /api/analyze, POST /api/stress (Phase 20).
+// Phase 23: the same page serves the public demo; status.demo is set there (stored prices, limits, private streams).
 // Phase 20 adds the Refresh button, live mode (re-run every minute while the market is open) and stress tests.
 const { useState, useEffect, useMemo, useRef } = React;
 const html = htm.bind(React.createElement);
@@ -109,6 +110,14 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply }) 
   const [conf, setConf] = useState({ 0.99: true, 0.975: true });
   const [models, setModels] = useState(null);
   const [combination, setCombination] = useState("equal");
+  const demo = status && status.demo;
+  // the demo opens on its first example, already analyzed
+  useEffect(() => {
+    if (!demo || !examples.length) return;
+    const first = examples[0].holdings.map((h) => ({ ...h }));
+    setHoldings(first); setSource("stored");
+    onRun({ ...request(), holdings: first, source: "stored", models: "all" });
+  }, [demo, examples]);
   const total = holdings.reduce((s, h) => s + (parseFloat(h.weight) || 0), 0);
   const modelSet = models || (status ? status.default_models : "fast");
 
@@ -141,22 +150,24 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply }) 
     <div class="holdings">
       <span class="hdr">Ticker</span><span class="hdr">Weight</span><span class="hdr" style=${{ textAlign: "right" }}>%</span><span></span>
       ${holdings.map((h, i) => html`<${React.Fragment} key=${i}>
-        <input value=${h.ticker} placeholder="e.g. MSFT" onInput=${(e) => set(i, "ticker", e.target.value.toUpperCase())} aria-label="ticker" />
+        <input value=${h.ticker} placeholder="e.g. MSFT" list=${demo ? "demo-tickers" : undefined} onInput=${(e) => set(i, "ticker", e.target.value.toUpperCase())} aria-label="ticker" />
         <input type="number" step="any" value=${h.weight} onInput=${(e) => set(i, "weight", e.target.value)} aria-label="weight" />
         <span class="pct">${total > 0 ? ((100 * (parseFloat(h.weight) || 0)) / total).toFixed(1) : "–"}</span>
         <button type="button" class="icon" title="Remove" onClick=${() => setHoldings(holdings.filter((_, j) => j !== i))}>✕</button>
       <//>`)}
     </div>
+    ${demo ? html`<datalist id="demo-tickers">${demo.tickers.map((t) => html`<option key=${t} value=${t} />`)}</datalist>` : null}
     <button type="button" class="link" onClick=${() => setHoldings([...holdings, { ticker: "", weight: 1 }])}>+ Add holding</button>
 
     <h2 style=${{ marginTop: "14px" }}>Settings</h2>
     <div class="row2">
       <div><label>Data source</label>
         <select value=${source} onChange=${(e) => setSource(e.target.value)}>
+          ${demo ? html`<option value="stored">Stored prices to ${demo.data_to}</option>` : html`
           <option value="yahoo">Yahoo Finance${status && !status.yfinance ? " (needs yfinance)" : ""}</option>
-          <option value="bundled">Bundled 6 stocks (offline)</option>
+          <option value="bundled">Bundled 6 stocks (offline)</option>`}
         </select></div>
-      <div><label>History (years)</label><input type="number" min="2" max="15" value=${years} onInput=${(e) => setYears(e.target.value)} /></div>
+      <div><label>History (years)</label><input type="number" min="2" max=${demo ? demo.max_years : 15} value=${years} onInput=${(e) => setYears(e.target.value)} /></div>
     </div>
     <label>Portfolio value (USD)</label>
     <input type="number" min="1" step="any" value=${value} onInput=${(e) => setValue(e.target.value)} />
@@ -174,19 +185,19 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply }) 
           <option value="equal">Equal weights</option><option value="select">Best recent score</option><option value="exp">Exponential weights</option>
         </select></div>
     </div>
-    <label class="checks" style=${{ marginTop: "12px" }}><input type="checkbox" checked=${live && canLive} disabled=${!canLive}
-      onChange=${(e) => setLive(e.target.checked)} />Live: re-run every minute while the market is open${canLive ? "" : " (Yahoo Finance only)"}</label>
+    ${demo ? null : html`<label class="checks" style=${{ marginTop: "12px" }}><input type="checkbox" checked=${live && canLive} disabled=${!canLive}
+      onChange=${(e) => setLive(e.target.checked)} />Live: re-run every minute while the market is open${canLive ? "" : " (Yahoo Finance only)"}</label>`}
     <div class="btnrow">
       <button class="run" disabled=${busy}>${busy ? html`<span class="spinner"></span>Analyzing…` : "Analyze risk"}</button>
-      <button type="button" class="secondary" disabled=${busy} title="Download prices again instead of using the copy saved in the last 12 hours"
-        onClick=${() => onRun({ ...request(), refresh: true })}>Refresh data</button>
+      ${demo ? null : html`<button type="button" class="secondary" disabled=${busy} title="Download prices again instead of using the copy saved in the last 12 hours"
+        onClick=${() => onRun({ ...request(), refresh: true })}>Refresh data</button>`}
     </div>
-    <p class="hint">${status ? `Engine: ${status.engine}.` : ""} ${modelSet === "all" ? "All 8 models take about 5 to 30 seconds (GARCH-t refits every day)." : "Fast models take about a second."}</p>
+    <p class="hint">${status ? `Engine: ${status.engine}.` : ""} ${demo ? `The examples are computed ahead of time. Your own portfolios (up to ${demo.max_holdings} holdings from ${demo.tickers.length} tickers) run the four fast models and can take up to a minute on this small server.` : modelSet === "all" ? "All 8 models take about 5 to 30 seconds (GARCH-t refits every day)." : "Fast models take about a second."}</p>
   </form>`;
 }
 
 // ------------------------------------------------------------------ results
-function Results({ r, liveRunning, onApply }) {
+function Results({ r, liveRunning, onApply, status }) {
   const levels = Object.keys(r.risk.forecasts);
   const [level, setLevel] = useState(levels[0]);
   const a = r.analytics, v = a.volatility, value = r.input.value;
@@ -256,7 +267,7 @@ function Results({ r, liveRunning, onApply }) {
       <${OptimizerPanel} input=${r.input} onApply=${onApply} />
     </div>
 
-    <${StreamPanel} input=${r.input} />
+    <${StreamPanel} input=${r.input} demo=${status && status.demo} />
 
     <${StressPanel} input=${r.input} />
 
@@ -365,18 +376,19 @@ function OptimizerPanel({ input, onApply }) {
 const STREAM_KEEP = 300;          // snapshots kept for the charts (30 seconds at 10 per second)
 const us = (ns) => (ns == null ? "–" : ns < 1000 ? ns.toFixed(0) + " ns" : ns < 1e6 ? (ns / 1000).toFixed(ns < 1e4 ? 1 : 0) + " µs" : (ns / 1e6).toFixed(1) + " ms");
 
-function StreamPanel({ input }) {
+function StreamPanel({ input, demo }) {
   const [state, setState] = useState({ phase: "idle" });      // idle | starting | live | closed | error
   const [hist, setHist] = useState([]);
   const [rate, setRate] = useState(1000);
   const sock = useRef(null);
   const live = useRef(false);
+  const token = useRef(null);                                   // demo: which private stream is ours
   const p0 = useRef(null);                                      // prices in the first snapshot
   const close = () => { if (sock.current) { sock.current.onclose = null; sock.current.close(); sock.current = null; } };
   const stop = async (silent) => {
     close();
     live.current = false;
-    try { await fetch("/api/stream/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (e) {}
+    try { await fetch("/api/stream/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token.current }) }); } catch (e) {}
     if (!silent) setState((s) => ({ ...s, phase: "closed" }));
   };
   useEffect(() => () => { if (live.current) stop(true); }, []);
@@ -389,7 +401,8 @@ function StreamPanel({ input }) {
       const st = await resp.json();
       if (!resp.ok) throw new Error(st.error || "could not start the stream");
       live.current = true;
-      const ws = new WebSocket(st.url);
+      token.current = st.token || null;
+      const ws = new WebSocket(st.path ? location.origin.replace(/^http/, "ws") + st.path : st.url);
       sock.current = ws;
       ws.onmessage = (ev) => {
         const d = JSON.parse(ev.data);
@@ -407,14 +420,14 @@ function StreamPanel({ input }) {
   const lat = d && d.latency_ns.recent.count ? d.latency_ns.recent : d && d.latency_ns.all;
   return html`<div class="panel">
     <h3>Live stream</h3>
-    <p class="caption">Value, P&L and 1-day VaR updated on every price tick by <code>qre_stream</code> (C++), pushed here over a WebSocket 10 times a second. Each tick updates the risk incrementally in well under a microsecond (Experiment 27). <b>Simulated market</b>: prices move with these holdings' own volatilities and correlations, sped up so a trading day passes in about a minute. <b>Live quotes</b>: the latest Yahoo Finance prices every few seconds, during market hours.</p>
+    <p class="caption">Value, P&L and 1-day VaR updated on every price tick by <code>qre_stream</code> (C++), pushed here over a WebSocket ${demo ? 5 : 10} times a second. Each tick updates the risk incrementally in well under a microsecond (Experiment 27). <b>Simulated market</b>: prices move with these holdings' own volatilities and correlations, sped up so a trading day passes in about a minute.${demo ? html` Each visitor gets their own stream for ${demo.stream_seconds / 60} minutes; the latency shown here is mostly a deliberate sleep that saves processor time, not calculation.` : html` <b>Live quotes</b>: the latest Yahoo Finance prices every few seconds, during market hours.`}</p>
     <div class="inline" style=${{ flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
       <button type="button" class="secondary" disabled=${running} onClick=${() => start("simulated")}>Start simulated market</button>
-      <button type="button" class="secondary" disabled=${running || input.source !== "yahoo"} title=${input.source !== "yahoo" ? "needs Yahoo Finance as the data source" : ""} onClick=${() => start("live")}>Start live quotes</button>
+      ${demo ? null : html`<button type="button" class="secondary" disabled=${running || input.source !== "yahoo"} title=${input.source !== "yahoo" ? "needs Yahoo Finance as the data source" : ""} onClick=${() => start("live")}>Start live quotes</button>`}
       <button type="button" class="secondary" disabled=${!running} onClick=${() => stop(false)}>Stop</button>
-      <span class="caption" style=${{ margin: 0 }}>simulated ticks per second</span>
+      ${demo ? null : html`<span class="caption" style=${{ margin: 0 }}>simulated ticks per second</span>
       <select value=${rate} disabled=${running} onChange=${(e) => setRate(Number(e.target.value))} style=${{ width: "auto" }}>
-        ${[1000, 10000, 100000].map((r) => html`<option key=${r} value=${r}>${r.toLocaleString()}</option>`)}</select>
+        ${[1000, 10000, 100000].map((r) => html`<option key=${r} value=${r}>${r.toLocaleString()}</option>`)}</select>`}
     </div>
     ${state.phase === "error" ? html`<div class="error" style=${{ marginTop: "10px" }}>${state.error}</div>` : null}
     ${state.phase === "starting" ? html`<p class="caption"><span class="spinner"></span>Starting qre_stream…</p>` : null}
@@ -590,11 +603,12 @@ function App() {
   return html`<div>
     <header><h1>qre · Portfolio risk</h1><span class="sub">VaR, Expected Shortfall and volatility for any portfolio</span>
       <span class="pill">${status ? status.engine : "connecting…"}</span></header>
+    ${status && status.demo ? html`<div class="demobar"><b>Public demo.</b> Prices are stored daily closes to ${status.demo.data_to}, not live. For any ticker, all eight models and live quotes, run it yourself: <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">source on GitHub</a>. Not investment advice.</div>` : null}
     <div class="layout">
       <${PortfolioForm} status=${status} examples=${examples} onRun=${run} busy=${busy} live=${live} setLive=${setLive} apply=${apply} />
       <div class="main">
         ${error ? html`<div class="error"><b>Could not analyze:</b> ${error}</div>` : null}
-        ${result ? html`<${Results} key=${JSON.stringify({ ...result.input, live: undefined })} r=${result} liveRunning=${liveRunning} onApply=${onApply} />` : html`<div class="panel empty">Enter holdings and weights, then <b>Analyze risk</b>. The bundled six stocks work offline; any other ticker downloads from Yahoo Finance.</div>`}
+        ${result ? html`<${Results} key=${JSON.stringify({ ...result.input, live: undefined })} r=${result} liveRunning=${liveRunning} onApply=${onApply} status=${status} />` : html`<div class="panel empty">${status && status.demo ? "Loading the first example…" : html`Enter holdings and weights, then <b>Analyze risk</b>. The bundled six stocks work offline; any other ticker downloads from Yahoo Finance.`}</div>`}
       </div>
     </div>
   </div>`;
