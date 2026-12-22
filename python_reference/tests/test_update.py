@@ -125,3 +125,10 @@ def test_the_update_script_appends_only_finished_days(tmp_path, monkeypatch):
     assert got.dates[-1] <= expect_last and got.dates[:26] == dates[:26]
     assert f"last={got.dates[-1]}" in out.read_text() and "updated=true" in out.read_text()
     assert tool.main() == 0 and "updated=false" in out.read_text().splitlines()[-2]
+
+
+def test_skipped_tickers_stay_blank():
+    dates, p = history()
+    rows, notes = up.extend(dates[:26], TICKERS, p[:26], dates[15:], TICKERS, p[15:], skip=("AAA",))
+    got = np.array([v for _, v in rows])
+    assert np.isnan(got[:, 0]).all() and np.allclose(got[:, 1], p[26:, 1])

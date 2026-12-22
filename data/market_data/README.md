@@ -7,7 +7,7 @@
 
 `adjusted_close.csv` is the bundled data that every experiment up to Phase 18, the default config and CI use. `long_history_close.csv` is used by Experiment 25 and the app's stress tests. Both are committed so that results reproduce without a network connection.
 
-`tools/update_prices.py` runs each trading evening (`.github/workflows/update-prices.yml`). It appends new days instead of downloading everything again, so old rows never change; `qre/data/update.py` explains how, and which downloads it refuses. PARA's prices from late October 2026 are wrong (the symbol appears to have moved to another security), so PARA gets no new prices.
+`tools/update_prices.py` runs each trading evening (`.github/workflows/update-prices.yml`). It appends new days instead of downloading everything again, so old rows never change; `qre/data/update.py` explains how, and which downloads it refuses. PARA's prices from late October 2026 are wrong (the symbol now returns another security's prices), so the update skips PARA and the public demo does not offer it; its earlier history is unchanged. The 25 days appended on 22 December 2026 still include PARA's wrong prices.
 
 The experiment write-ups up to Experiment 28 used the file as it ended on 13 November 2026. Since the file now grows each trading day, reruns include more data; to reproduce them exactly, check out that version: `git show 7429864:data/market_data/long_history_close.csv`.
 

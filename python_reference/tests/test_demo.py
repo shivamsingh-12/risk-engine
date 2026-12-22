@@ -64,6 +64,9 @@ def test_stored_prices_slice_and_reject(prices):
     assert p[0, 0] == prices.table.prices[prices.table.dates.index(dates[0]), j]
     with pytest.raises(data.DataError, match="ZZZZ not in the demo"):
         prices(["ZZZZ"], "2024-01-01", "2024-02-01")
+    assert "PARA" in prices.table.tickers and "PARA" not in prices.tickers
+    with pytest.raises(data.DataError, match="different security"):
+        prices(["AAPL", "PARA"], "2024-01-01", "2024-02-01")
     for ex in demo.EXAMPLES:                                   # every example can be served
         assert all(t in prices.tickers for t, _ in ex["holdings"]), ex["name"]
 
