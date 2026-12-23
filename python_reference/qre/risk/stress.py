@@ -158,6 +158,9 @@ class Shock:
     shocked: np.ndarray             # indices of the shocked assets
 
 
+SINGULAR = 1e-12                    # smallest pivot^2 / largest variance that counts as invertible
+
+
 def conditional_shock(cov, shocked, shocks, horizon_days=1.0):
     """Gaussian conditioning on r_S = s. cov is the covariance of daily simple returns."""
     cov = np.asarray(cov, dtype=float)
@@ -178,7 +181,11 @@ def conditional_shock(cov, shocked, shocks, horizon_days=1.0):
     try:
         chol = np.linalg.cholesky(sss)
     except np.linalg.LinAlgError:
-        raise ValueError("the shocked assets' covariance is singular (two shocked assets move identically?)") from None
+        chol = None
+    #Exactly singular matrices can still factor with a pivot of ~1e-17 after rounding (Apple's LAPACK does), so test
+    #the pivots against the variances instead of relying on the factorization to fail.
+    if chol is None or np.min(np.diag(chol)) ** 2 <= SINGULAR * np.max(np.diag(sss)):
+        raise ValueError("the shocked assets' covariance is singular (two shocked assets move identically?)")
     a = cov[:, idx]                                          # Sigma_:,S
     solve = lambda b: np.linalg.solve(chol.T, np.linalg.solve(chol, b))   # noqa: E731
     mean = a @ solve(s)

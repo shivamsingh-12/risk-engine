@@ -108,6 +108,8 @@ TEST(Stress, ConditionalShockCapsAndValidates){
     const Eigen::MatrixXd cov = bivariate(0.01, 0.05, 0.9);
     EXPECT_EQ(conditional_shock(cov, {0}, {-0.5}).mean(1), -1.0);
     EXPECT_THROW(conditional_shock(Eigen::MatrixXd::Constant(2, 2, 1e-4), {0, 1}, {-0.1, -0.1}), InvalidInputError);
+    for(const double rho : {1.0, 1.0 - 1e-15})          //singular, or singular after rounding (factors on some platforms)
+        EXPECT_THROW(conditional_shock(bivariate(0.01, 0.02, rho), {0, 1}, {-0.1, -0.1}), InvalidInputError);
     EXPECT_THROW(conditional_shock(cov, {0, 0}, {-0.1, -0.1}), InvalidInputError);
     EXPECT_THROW(conditional_shock(cov, {2}, {-0.1}), InvalidInputError);
     EXPECT_THROW(conditional_shock(cov, {0}, {-1.0}), InvalidInputError);
