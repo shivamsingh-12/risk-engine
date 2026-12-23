@@ -1,4 +1,4 @@
-**Portfolio risk app (Phases 15 and 20 to 24)**
+**Portfolio risk app (Phases 15 and 20 to 25)**
 
 An interactive page for testing the risk of any portfolio: enter tickers and weights, and it shows tomorrow's VaR
 and Expected Shortfall from all eight engine models and their combination, volatility (realized, EWMA, GARCH),
@@ -37,11 +37,21 @@ The page opens at http://127.0.0.1:8000/. Options: `--port`, `--qre-run PATH` (d
 `--cache-dir DIR` (default `runs/cache`). Without a built `qre_run` it falls back to the Python engine, which is
 much slower for the GARCH models, so it defaults to the four fast models in that case.
 
+**Options (Phase 25)**
+
+The Options tab adds calls and puts on the holdings (presets: protective puts, covered calls, a sold straddle). It
+shows the portfolio's value with them, the Greeks of each position, a chart of the options' profit and loss if
+prices moved now (with implied volatility lower, unchanged and higher), and the one-day 99% VaR and ES by the seven
+methods of `qre/risk/options.py`. The method marked ✓ is filtered historical simulation with implied-volatility
+moves, which held up best in Experiment 30; it needs the VIX, which the stored data and Yahoo Finance have and the
+bundled six stocks do not. Implied volatility is the visitor's own figure, the VIX for SPY, or the holding's EWMA
+volatility; Phase 26 replaces that with implied volatilities read from option prices (`options_app.py`).
+
 **Simple and Expert (Phase 24)**
 
 The page opens in Simple mode: a summary in plain English (what a bad day could cost, what the worst past crisis would
-do today, whether the forecasts have held up, which holding carries the most risk), then five tabs: Overview, Risk
-detail, Stress tests, Improve and Live. Expert mode, switched in the header and remembered by the browser, adds the
+do today, whether the forecasts have held up, which holding carries the most risk), then six tabs: Overview, Risk
+detail, Stress tests, Options (Phase 25), Improve and Live. Expert mode, switched in the header and remembered by the browser, adds the
 model-by-model tables, the statistical tests, 10-day risk and the volatility and tail statistics. Every technical term
 is a button that explains it; the Glossary button lists them all. The ticker box searches company and fund names
 (`tickers.py`). On phones the form folds into one line above the results. Experiment 29 measures the difference, and

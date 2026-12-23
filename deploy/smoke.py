@@ -142,6 +142,13 @@ def main():
         code, _, body = call(base, "/api/stress", {**own, "shocks": [{"ticker": "SPY", "shock": -0.2}]})
         assert code == 200 and json.loads(body)["scenarios"], body[:200]
 
+    def options():
+        code, _, body = call(base, "/api/options", {**own, "options": [{"underlying": "MSFT", "kind": "put", "strike_pct": 95, "days": 30, "contracts": 1}]})
+        assert code == 200, body[:200]
+        out = json.loads(body)
+        assert len(out["methods"]) == 7 and out["recommended"] == "fhs_full_vol", [m["key"] for m in out["methods"]]
+        return f"VaR {out['methods'][-2]['var']:,.0f}"
+
     def rejects():
         for req in ({"holdings": [{"ticker": "NOPE", "weight": 1}]}, {"holdings": "x"}, {**own, "years": 99}, []):
             code, _, body = call(base, "/api/analyze", req)
@@ -157,7 +164,7 @@ def main():
         assert first_messages(base, st["path"])[0] == 404, "a stopped stream is still reachable"
 
     for name, fn in (("healthy", health), ("page and security headers", page), ("status", status),
-                     ("examples (computed at build)", examples), ("own portfolio", custom), ("stress test", stress),
+                     ("examples (computed at build)", examples), ("own portfolio", custom), ("stress test", stress), ("options", options),
                      ("bad requests get 400", rejects), ("live stream over WebSocket", stream)):
         check(name, fn)
         if name == "healthy" and failed:

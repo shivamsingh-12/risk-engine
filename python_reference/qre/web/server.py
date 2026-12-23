@@ -34,6 +34,7 @@ import numpy as np
 
 from qre.web import analytics, data, runner, tickers
 from qre.web import optimize as optimize_app
+from qre.web import options_app
 from qre.web import streaming
 from qre.web import stress as stress_app
 
@@ -260,6 +261,47 @@ class App:
             raise data.DataError("rate and speed must be numbers") from None
         return _clean_json(self.streams.start(dates, tickers, prices, weights, value, mode, rate, speed))
 
+    def options(self, req):
+        """Phase 25: the holdings as shares, plus options on them (qre.web.options_app)."""
+        tickers, weights = self._holdings(req)
+        value = self._value(req)
+        try:
+            rows = options_app.parse_options(req.get("options"), tickers)
+            confidence = float(req.get("confidence", 0.99))
+        except (TypeError, ValueError) as e:
+            raise data.DataError(str(e)) from None
+        if confidence not in (0.95, 0.975, 0.99):
+            raise data.DataError("confidence must be 0.95, 0.975 or 0.99")
+        years = int(req.get("years", 3))
+        if not 2 <= years <= 15:
+            raise data.DataError("history must be between 2 and 15 years")
+        source = req.get("source", "yahoo")
+        if source not in self.fetchers:
+            raise data.DataError(f"unknown data source '{source}'")
+        today = data.bundled_last_date() if source == "bundled" else self.clock().date()
+        start, end = data.date_range(years, today)
+        t0 = time.perf_counter()
+        dates, ticks, prices, cached = self.cache.get(source, tickers, start, end, self.fetchers[source])
+        if list(ticks) != tickers:
+            raise data.DataError("data source returned different tickers than requested")
+        dates, prices, notes = data.prepare(dates, tickers, prices, min_rows=options_app.WINDOW + 2)
+        vix = None
+        try:                                    # the volatility factor, where the source has the VIX
+            vd, _, vp, _ = self.cache.get(source, ["^VIX"], start, end, self.fetchers[source])
+            by_date = {d: float(x) for d, x in zip(vd, np.asarray(vp, float)[:, 0])}
+            vix = np.array([by_date.get(d, np.nan) for d in dates])
+        except (data.DataError, KeyError, ValueError, IndexError):
+            vix = None
+        try:
+            out = options_app.run_options(dates, tickers, prices, weights, value, rows, vix)
+        except ValueError as e:
+            raise data.DataError(str(e)) from None
+        out["notes"] = notes + out["notes"]
+        out["data"] = {"start": dates[0], "end": dates[-1], "cached": cached}
+        out["timing_s"] = time.perf_counter() - t0
+        out["input"] = {"tickers": tickers, "weights": weights, "value": value, "source": source}
+        return _clean_json(out)
+
     def stress(self, req):
         tickers, weights = self._holdings(req)
         value = self._value(req)
@@ -322,7 +364,7 @@ def make_handler(app):
     # locally the page talks to qre_stream directly on its own localhost port; the demo's stream is same-origin
     headers = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
                "Content-Security-Policy": CSP.format(ws="" if app.public else " ws://127.0.0.1:*")}
-    routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize,
+    routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize, "/api/options": app.options,
               "/api/stream/start": app.stream_start, "/api/stream/stop": app.stream_stop}
 
     class Handler(BaseHTTPRequestHandler):

@@ -366,6 +366,14 @@ class DemoApp(App):
         r = self._clean(req, years=3, method="min_variance", min_weight=0.0, max_weight=1.0, gamma=5.0)
         return self._cached("optimize", r, super().optimize)
 
+    def options(self, req):
+        r = self._clean(req, value=100000, years=3, options=None, confidence=0.99)
+        if not isinstance(r["options"], list) or len(r["options"]) > 8:
+            raise data.DataError("add one to eight options")
+        r["options"] = [{k: o.get(k) for k in ("underlying", "kind", "strike_pct", "days", "contracts", "vol")}
+                        if isinstance(o, dict) else o for o in r["options"]]
+        return self._cached("options", r, super().options)
+
     def stream_start(self, req):
         r = self._clean(req, value=100000)
         with self.slot:

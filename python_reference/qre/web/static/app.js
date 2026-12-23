@@ -4,7 +4,7 @@
 // Phase 23: the same page serves the public demo; status.demo is set there (stored prices, limits, private streams).
 // Phase 24: made for people who are not risk specialists. A Simple / Expert switch, a plain-English summary first, five
 // tabs instead of one long page, an explanation behind every technical term (GLOSSARY), a ticker search with company
-// names, and a phone layout that shows results before the form.
+// names, and a phone layout that shows results before the form. Phase 25 adds the Options tab.
 const { useState, useEffect, useMemo, useRef, useContext, createContext } = React;
 const html = htm.bind(React.createElement);
 
@@ -74,6 +74,17 @@ const GLOSSARY = {
   latency: ["Latency", "The time from a price update arriving to the risk figures being updated."],
   persistence: ["Persistence (α + β)", "How slowly a volatility shock fades in GARCH: the closer to 1, the longer markets stay rough after a shock."],
   half_life: ["Half-life", "How many trading days it takes for half of a volatility shock to fade."],
+  option: ["Option", "A contract giving the right to buy (a call) or sell (a put) at a fixed price, the strike, until the expiry date. One listed contract covers 100 shares."],
+  call: ["Call option", "The right to buy at the strike. It gains when the price rises above the strike; a sold call loses then."],
+  put: ["Put option", "The right to sell at the strike. It gains when the price falls below the strike, which is why bought puts protect a portfolio."],
+  strike: ["Strike", "The price at which an option lets you buy or sell. Here it is set as a percentage of today's price: 95% means 5% below it."],
+  implied_vol: ["Implied volatility", "The volatility that option prices imply, a measure of how much the market expects prices to move. Higher implied volatility makes options more expensive, so it is a risk of its own for anyone holding them."],
+  greek_delta: ["Delta (of an option)", "How many shares the option behaves like for small moves. A put with delta −0.30 moves like 30 shares sold short, per share it covers."],
+  greek_gamma: ["Gamma", "How fast delta changes as the price moves: the curvature of an option's value. Bought options have positive gamma (big moves help); sold options have negative gamma (big moves hurt)."],
+  greek_vega: ["Vega", "How much the position gains or loses when implied volatility rises by 1 point (for example from 20% to 21%)."],
+  greek_theta: ["Theta", "How much the position gains or loses as one trading day passes, with nothing else changing. Bought options lose value over time; sold options earn it."],
+  full_reval: ["Full repricing", "Working out each option's value again in every scenario, instead of approximating the change from its Greeks. Slower, but right for large moves."],
+  cornish_fisher: ["Cornish-Fisher", "A correction that bends the normal distribution's quantile for skew and fat tails. It works for mild skew and breaks down for strongly one-sided books such as bought straddles."],
   tails: ["Skewness and excess kurtosis", "Skewness below 0: large losses are more common than large gains. Excess kurtosis above 0: extreme days happen more often than a bell curve predicts."],
 };
 
@@ -625,6 +636,91 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, si
   </form>`;
 }
 
+// ------------------------------------------------------------------ Phase 25: options on the holdings
+const OPTION_PRESETS = {
+  protect: { label: "Protect with puts", rows: (t) => t.map((u) => ({ underlying: u, kind: "put", strike_pct: 95, days: 30, contracts: 1, vol: "" })) },
+  covered: { label: "Sell covered calls", rows: (t) => t.map((u) => ({ underlying: u, kind: "call", strike_pct: 105, days: 30, contracts: -1, vol: "" })) },
+  straddle: { label: "Sell a straddle", rows: (t) => [{ underlying: t[0], kind: "call", strike_pct: 100, days: 30, contracts: -1, vol: "" }, { underlying: t[0], kind: "put", strike_pct: 100, days: 30, contracts: -1, vol: "" }] },
+};
+const SIMPLE_METHODS = { delta_normal: "Treating options like shares", hist_full: "Repriced, volatility held fixed",
+  fhs_full_vol: "Repriced, volatility moving too", hist_full_vol: "Repriced, volatility moving too" };
+
+function OptionsPanel({ input, years, simple }) {
+  const [rows, setRows] = useState(() => OPTION_PRESETS.protect.rows(input.tickers.slice(0, 1)));
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const run = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const body = { holdings: input.tickers.map((t, i) => ({ ticker: t, weight: input.weights[i] })), value: input.value, source: input.source,
+        years: years || 3, confidence: 0.99, options: rows.map((r) => ({ ...r, strike_pct: Number(r.strike_pct), days: Number(r.days), contracts: Number(r.contracts), vol: r.vol === "" ? null : Number(r.vol) })) };
+      const resp = await fetch("/api/options", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      setRes(await readJson(resp, "options analysis failed"));
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  useEffect(() => { run(); }, []);
+  const best = res && res.methods.find((m) => m.key === res.recommended);
+  const dn = res && res.methods.find((m) => m.key === "delta_normal");
+  const shown = res ? (simple ? res.methods.filter((m) => m.key === "delta_normal" || m.key === "hist_full" || m.key === res.recommended) : res.methods) : [];
+  const moveLabels = res ? res.payoff.moves.map((m) => (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(Math.round(100 * m)) + "%") : [];
+  const shiftName = (v) => (v === 0 ? "implied vol unchanged" : `implied vol ${v > 0 ? "+" : "−"}${Math.abs(Math.round(100 * v))} points`);
+  return html`<div class="panel">
+    <h3>Add <${T} k="option">options<//> to this portfolio</h3>
+    <p class="caption">${simple ? "Add bought or sold calls and puts on your holdings, then see how they change what the portfolio could lose. Positive contracts are bought, negative are sold; each contract covers 100 shares."
+      : html`Options on the holdings, on top of the shares. Positive contracts are long, negative short; one contract = 100 shares. Priced by Black-Scholes with no dividends and a zero rate. Blank <${T} k="implied_vol">implied volatility<//> uses the VIX for SPY and the holding's EWMA volatility otherwise (Phase 26 will read it from option prices).`}</p>
+    <div class="inline" style=${{ gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
+      ${Object.entries(OPTION_PRESETS).map(([k, pr]) => html`<button key=${k} type="button" class="secondary small" onClick=${() => setRows(pr.rows(input.tickers))}>${pr.label}</button>`)}
+    </div>
+    <div class="scroll" tabIndex="0"><table class="optrows">
+      <thead><tr><th style=${{ textAlign: "left" }}>On</th><th style=${{ textAlign: "left" }}><${T} k="call">Call<//> / <${T} k="put">put<//></th><th><${T} k="strike">Strike<//> % of price</th><th>Days to expiry</th><th>Contracts</th><th><${T} k="implied_vol">Implied vol<//> %</th><th></th></tr></thead>
+      <tbody>${rows.map((r, i) => html`<tr key=${i}>
+        <td style=${{ textAlign: "left" }}><select aria-label=${`option ${i + 1} underlying`} value=${r.underlying} onChange=${(e) => set(i, "underlying", e.target.value)}>${input.tickers.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}</select></td>
+        <td style=${{ textAlign: "left" }}><select aria-label=${`option ${i + 1} type`} value=${r.kind} onChange=${(e) => set(i, "kind", e.target.value)}><option value="call">Call</option><option value="put">Put</option></select></td>
+        <td><input aria-label=${`option ${i + 1} strike percent`} type="number" min="50" max="200" step="1" value=${r.strike_pct} onInput=${(e) => set(i, "strike_pct", e.target.value)} /></td>
+        <td><input aria-label=${`option ${i + 1} days to expiry`} type="number" min="1" max="730" value=${r.days} onInput=${(e) => set(i, "days", e.target.value)} /></td>
+        <td><input aria-label=${`option ${i + 1} contracts`} type="number" step="1" value=${r.contracts} onInput=${(e) => set(i, "contracts", e.target.value)} /></td>
+        <td><input aria-label=${`option ${i + 1} implied volatility`} type="number" min="1" max="300" placeholder="auto" value=${r.vol} onInput=${(e) => set(i, "vol", e.target.value)} /></td>
+        <td><button type="button" class="icon" aria-label=${`remove option ${i + 1}`} onClick=${() => setRows(rows.filter((_, j) => j !== i))}>✕</button></td></tr>`)}</tbody>
+    </table></div>
+    <div class="btnrow">
+      <button type="button" class="link" disabled=${rows.length >= 8} onClick=${() => setRows([...rows, { underlying: input.tickers[0], kind: "put", strike_pct: 95, days: 30, contracts: 1, vol: "" }])}>+ Add option</button>
+      <button type="button" class="run" disabled=${busy || !rows.length} onClick=${run}>${busy ? html`<span class="spinner"></span>Pricing…` : "Analyze with options"}</button>
+    </div>
+    ${err ? html`<div class="error" role="alert">${err}</div>` : null}
+    ${res && best ? html`
+      <ul class="plain" style=${{ marginTop: "14px" }}>
+        <li>With these options the portfolio is worth <b>${money(res.value)}</b> (shares ${money(res.stock_value)}, options ${money(res.value - res.stock_value)}).</li>
+        <li>On a bad day, the worst 1 in 100, it could lose about <b>${money(best.var)}</b>${simple ? "" : html` (<${T} k="full_reval">${best.label.toLowerCase()}<//>)`}.
+          ${Math.abs(dn.var - best.var) > 0.2 * Math.abs(best.var) ? html` Treating the options as shares would say ${money(dn.var)}, ${dn.var < best.var ? "too little" : "too much"}: in Experiment 30 that shortcut failed on option books, mostly because it ignores changes in <${T} k="implied_vol">implied volatility<//>.` : ""}</li>
+        <li>As days pass, the options ${res.greeks.theta_day >= 0 ? "earn" : "cost"} about <b>${money(Math.abs(res.greeks.theta_day))}</b> a day (<${T} k="greek_theta">theta<//>); if implied volatility rises 1 point, the portfolio ${res.greeks.vega_total >= 0 ? "gains" : "loses"} about <b>${money(Math.abs(res.greeks.vega_total))}</b> (<${T} k="greek_vega">vega<//>).</li>
+      </ul>
+      ${res.notes.length ? html`<p class="caption">${res.notes.join(" ")}</p>` : null}
+      <div class="subhead">The options' profit and loss if prices moved now</div>
+          <p class="caption">The options alone (the shares add a straight line). Every holding moves by the same percentage at once; three lines for implied volatility falling, unchanged and rising.</p>
+          <${LineChart} dates=${moveLabels} xLabel=${(d) => d} width=${1100} height=${240}
+            series=${res.payoff.vol_shifts.map((v, k) => ({ name: shiftName(v), color: css(["--s2", "--s1", "--s3"][k]), values: res.payoff.pnl[k], dash: v === 0 ? "" : "4 3" }))}
+            yFormat=${(t) => (Math.abs(t) >= 10000 ? (t / 1000).toFixed(0) + "k" : t.toFixed(0))} />
+        <div class="subhead">One-day 99% VaR of the whole portfolio, by method</div>
+          <div class="scroll" tabIndex="0"><table>
+            <thead><tr><th style=${{ textAlign: "left" }}>Method</th><th><${T} k="var">VaR<//></th><th><${T} k="es">ES<//></th></tr></thead>
+            <tbody>${shown.map((m) => html`<tr key=${m.key} class=${m.key === res.recommended ? "total" : ""}>
+              <td style=${{ textAlign: "left" }}>${simple ? SIMPLE_METHODS[m.key] || m.label : m.label}${m.key === res.recommended ? " ✓" : ""}${!simple && m.valid === false ? html` <span class="caption">(expansion not valid here)</span>` : null}
+                ${simple ? null : html`<div class="caption" style=${{ margin: 0 }}>${m.note}</div>`}</td>
+              <td>${money(m.var)}</td><td>${money(m.es)}</td></tr>`)}</tbody>
+          </table></div>
+          <p class="caption">✓ the method that held up best on option books in Experiment 30${res.vol_factor ? "" : " (the volatility methods need VIX history)"}.</p>
+      <div class="subhead">Positions</div>
+      <div class="scroll" tabIndex="0"><table>
+        <thead><tr><th style=${{ textAlign: "left" }}>Position</th><th>Value</th><th><${T} k="greek_delta">Delta<//> (shares)</th>${simple ? null : html`<th><${T} k="greek_gamma">Gamma<//> $ per 1% move²</th>`}<th><${T} k="greek_vega">Vega<//> $/pt</th><th><${T} k="greek_theta">Theta<//> $/day</th>${simple ? null : html`<th>Implied vol</th>`}</tr></thead>
+        <tbody>${res.positions.map((p) => { const opt = p.kind !== "stock"; return html`<tr key=${p.label}><td style=${{ textAlign: "left" }}>${p.label}</td><td>${money(p.value)}</td><td>${num(p.delta_shares, 1)}</td>
+          ${simple ? null : html`<td>${opt ? num(p.dollar_gamma_1pct, 1) : ""}</td>`}<td>${opt ? num(p.vega_point, 1) : ""}</td><td>${opt ? num(p.theta_day, 1) : ""}</td>
+          ${simple ? null : html`<td>${p.vol == null ? "" : pct(p.vol, 1) + " · " + p.vol_source}</td>`}</tr>`; })}</tbody>
+      </table></div>` : busy ? html`<p class="caption"><span class="spinner"></span>Pricing the options…</p>` : null}
+  </div>`;
+}
+
 // ------------------------------------------------------------------ Phase 24: the answer first
 const DEFAULT_SHOCKS = [{ ticker: "SPY", shock: -20 }];     // what the stress tab starts with (the demo bakes this request)
 
@@ -674,7 +770,7 @@ function Summary({ r, stress, simple }) {
   </section>`;
 }
 
-const TABS = [["overview", "Overview"], ["risk", "Risk detail"], ["stress", "Stress tests"], ["improve", "Improve"], ["live", "Live"]];
+const TABS = [["overview", "Overview"], ["risk", "Risk detail"], ["stress", "Stress tests"], ["options", "Options"], ["improve", "Improve"], ["live", "Live"]];
 
 function TabBar({ tab, setTab }) {
   const onKey = (e, i) => {
@@ -802,6 +898,7 @@ function Results({ r, liveRunning, onApply, status, simple, tab, setTab }) {
     <//>
 
     <${Panel} k="stress" tab=${tab}><${StressPanel} input=${r.input} stress=${stress} run=${runStress} simple=${simple} /><//>
+    <${Panel} k="options" tab=${tab}><${OptionsPanel} input=${r.input} years=${r.input.years} simple=${simple} /><//>
     <${Panel} k="improve" tab=${tab}><${OptimizerPanel} input=${r.input} onApply=${apply} simple=${simple} /><//>
     <${Panel} k="live" tab=${tab}><${StreamPanel} input=${r.input} demo=${status && status.demo} simple=${simple} /><//>
   </div>`;

@@ -212,3 +212,7 @@ target_link_libraries(portfolio_experiment PRIVATE qre)
 find_package(Threads REQUIRED)
 add_executable(streaming_experiment streaming/streaming_experiment.cpp)
 target_link_libraries(streaming_experiment PRIVATE qre Threads::Threads)
+
+#Experiment 30 (Phase 25): VaR for books with options
+add_executable(options_experiment options/options_experiment.cpp)
+target_link_libraries(options_experiment PRIVATE qre)
