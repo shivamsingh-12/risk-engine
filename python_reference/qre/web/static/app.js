@@ -525,23 +525,23 @@ function TickerInput({ value, onChange, options, id, label = "ticker" }) {
   </div>`;
 }
 
-function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, simple, narrow, hasResult, loadPort, onSignIn }) {
+function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, simple, narrow, hasResult, loadPort, onSignIn, initial }) {
   const { me, enabled } = useContext(Account);
   const [saveName, setSaveName] = useState(null);        // null: closed; a string: the name being typed
   const [saveMsg, setSaveMsg] = useState(null);
-  const [holdings, setHoldings] = useState([{ ticker: "AAPL", weight: 1 }, { ticker: "JPM", weight: 1 }, { ticker: "XOM", weight: 1 }]);
-  const [source, setSource] = useState("bundled");
-  const [years, setYears] = useState(3);
-  const [value, setValue] = useState(100000);
-  const [conf, setConf] = useState({ 0.99: true, 0.975: true });
-  const [models, setModels] = useState(null);
+  const [holdings, setHoldings] = useState(() => (initial ? initial.holdings.map((h) => ({ ...h })) : [{ ticker: "AAPL", weight: 1 }, { ticker: "JPM", weight: 1 }, { ticker: "XOM", weight: 1 }]));
+  const [source, setSource] = useState(initial ? initial.source : "bundled");
+  const [years, setYears] = useState(initial ? initial.years : 3);
+  const [value, setValue] = useState(initial ? initial.value : 100000);
+  const [conf, setConf] = useState(() => (initial ? Object.fromEntries(initial.confidence.map((c) => [c, true])) : { 0.99: true, 0.975: true }));
+  const [models, setModels] = useState(initial ? initial.models : null);
   const [combination, setCombination] = useState("equal");
   const [editing, setEditing] = useState(false);          // phones: the form folds into one line once there are results
   const demo = status && status.demo;
   const options = (status && status.tickers) || [];
   // the demo opens on its first example, already analyzed
   useEffect(() => {
-    if (!demo || !examples.length) return;
+    if (!demo || !examples.length || initial) return;
     const first = examples[0].holdings.map((h) => ({ ...h }));
     setHoldings(first); setSource("stored");
     onRun({ ...request(), holdings: first, source: "stored", models: "all" });
@@ -1162,6 +1162,326 @@ function FullAnalysisJob({ r, shownJob, onResult }) {
   </div>`;
 }
 
+// ------------------------------------------------------------------ Phase 28: the guided flow
+// Opening the site asks for a portfolio (a preset or your own), then two settings, then tells the results as a story,
+// one idea per card, before the full dashboard. Each card has one number, one picture and a plain paragraph; its terms
+// are explained on the card ("What does this mean?"), not in a glossary.
+const PRESET_NOTES = {
+  "Six large stocks": "Apple, Caterpillar, Johnson & Johnson, JPMorgan, Procter & Gamble and Exxon: one from each corner of the market.",
+  "Bundled six stocks (offline)": "Apple, Caterpillar, Johnson & Johnson, JPMorgan, Procter & Gamble and Exxon, from prices that ship with the app.",
+  "Big tech": "The six largest technology companies, equal amounts in each.",
+  "60/40 stocks and bonds": "The classic balanced fund: 60% in the S&P 500, 40% in US government bonds.",
+  "Multi-asset": "Stocks around the world, bonds, gold and property, like a diversified fund.",
+  "Long stocks, short financials": "Mostly the S&P 500 and long bonds, with a bet against banks as a hedge.",
+  "Defensive consumer": "Household staples: Procter & Gamble, Coca-Cola, PepsiCo, Walmart, Johnson & Johnson.",
+  "All-in on one stock": "Everything in Tesla, to see what concentration does to risk.",
+};
+const CAUTION = {
+  normal: { label: "Normal", line: "Plan for a bad day that comes about once a month (1 trading day in 20).", c: 0.95, es: false },
+  cautious: { label: "Cautious", line: "Plan for a very bad day that comes about twice a year (1 trading day in 100).", c: 0.99, es: false },
+  very: { label: "Very cautious", line: "Plan for the average of those very bad days, which is worse still.", c: 0.99, es: true },
+};
+const FLOW_CONFIDENCE = [0.99, 0.975, 0.95];    // the demo stores its examples for exactly these levels
+const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function useCountUp(target, ms = 900) {
+  const [v, setV] = useState(reduceMotion() ? target : 0);
+  useEffect(() => {
+    if (target == null || !isFinite(target) || reduceMotion()) { setV(target); return undefined; }
+    let raf, start = null;
+    const step = (t) => {
+      if (start == null) start = t;
+      const f = Math.min(1, (t - start) / ms);
+      setV(target * (1 - Math.pow(1 - f, 3)));
+      if (f < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return v;
+}
+
+// A card's own explanations, opened on demand: [term key, ...] from the glossary
+function Explain({ terms }) {
+  const [open, setOpen] = useState(false);
+  return html`<div class="explain">
+    <button type="button" class="link" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? "Hide the explanation" : "What does this mean?"}</button>
+    ${open ? html`<dl>${terms.map((k) => html`<${React.Fragment} key=${k}><dt>${GLOSSARY[k][0]}</dt><dd>${GLOSSARY[k][1]}</dd><//>`)}</dl>` : null}
+  </div>`;
+}
+
+// Daily gains and losses as a histogram, in dollars, with the bad-day line and the days beyond it in red
+function DayHistogram({ returns, value, cut, zoomTail = false }) {
+  const W = 640, H = 220, L = 10, R = 10, T = 14, B = 30;
+  const losses = returns.map((r) => -r * value);
+  const sorted = [...losses].sort((a, b) => a - b);
+  let lo = sorted[Math.floor(0.005 * sorted.length)], hi = sorted[sorted.length - 1];      //the best 0.5% of days are left off
+  if (zoomTail) lo = cut * 0.6;
+  const nb = 44, width = (hi - lo) / nb || 1;
+  const counts = new Array(nb).fill(0);
+  losses.forEach((x) => { if (x >= lo) counts[Math.min(nb - 1, Math.floor((x - lo) / width))]++; });
+  const max = Math.max(...counts, 1);
+  const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+  const bw = (W - L - R) / nb;
+  const zero = !zoomTail && lo < 0 && hi > 0 ? x(0) : null;
+  return html`<svg class="hist" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="How often past days lost each amount">
+    ${counts.map((n, i) => { const left = lo + i * width; const h = ((H - T - B) * n) / max;
+      return html`<rect key=${i} class=${left + width / 2 > cut ? "tail" : "body"} x=${L + i * bw + 0.5} y=${H - B - h} width=${Math.max(0.5, bw - 1)} height=${h}
+        style=${{ animationDelay: `${(i * 12)}ms` }} />`; })}
+    ${zero != null ? html`<line class="zero" x1=${zero} x2=${zero} y1=${T} y2=${H - B} />` : null}
+    <line class="cut" x1=${x(cut)} x2=${x(cut)} y1=${T - 6} y2=${H - B} />
+    <text class="cutlabel" x=${x(cut) > W - 140 ? x(cut) - 6 : x(cut) + 6} text-anchor=${x(cut) > W - 140 ? "end" : "start"} y=${T + 6}>${money(cut)} line</text>
+    <text class="axis" x=${L} y=${H - 8}>${zoomTail ? money(lo) + " lost" : "gains"}</text>
+    <text class="axis" x=${W - R} y=${H - 8} text-anchor="end">${money(hi)} lost</text>
+  </svg>`;
+}
+
+// A level from 0 to max with a needle, for "calm or rough right now"
+function Gauge({ now, usual }) {
+  const max = Math.max(now, usual) * 1.6;
+  const p = (v) => `${Math.min(100, (100 * v) / max)}%`;
+  return html`<div class="gauge" role="img" aria-label=${`Volatility now ${pct(now, 0)}, usually ${pct(usual, 0)}`}>
+    <div class="track"><i class="usual" style=${{ left: p(usual) }}></i><i class="now" style=${{ left: p(now) }}></i></div>
+    <div class="legend"><span><i class="dot now"></i>now ${pct(now, 0)} a year</span><span><i class="dot usual"></i>usual ${pct(usual, 0)} a year</span></div>
+  </div>`;
+}
+
+function Bars({ rows, value, unit = "money" }) {
+  const max = Math.max(...rows.map((r) => Math.abs(r.v)), 1e-12);
+  return html`<div class="hbars">${rows.map((r, i) => html`<div class="hbar" key=${r.k}>
+    <span class="name">${r.k}</span>
+    <span class="track"><i class=${r.v < 0 ? "neg" : "pos"} style=${{ width: `${(100 * Math.abs(r.v)) / max}%`, animationDelay: `${i * 60}ms` }}></i></span>
+    <span class="val">${unit === "money" ? (r.v < 0 ? "−" : "+") + money(Math.abs(r.v) * value) : pct(r.v, 0)}</span></div>`)}</div>`;
+}
+
+// ---- step 1: the portfolio
+function Welcome({ examples, status, onPick, savedPortfolios }) {
+  const [own, setOwn] = useState(false);
+  const [rows, setRows] = useState([{ ticker: "", weight: "" }, { ticker: "", weight: "" }]);
+  const options = (status && status.tickers) || [];
+  const demo = status && status.demo;
+  const set = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const filled = rows.filter((r) => r.ticker.trim());
+  const go = (e) => {
+    e.preventDefault();
+    if (!filled.length) return;
+    onPick({ name: "Your portfolio", source: demo ? "stored" : "yahoo",
+      holdings: filled.map((r) => ({ ticker: r.ticker.trim().toUpperCase(), weight: r.weight === "" ? 1 : parseFloat(r.weight) || 0 })) });
+  };
+  return html`<section class="flow" aria-labelledby="w-h">
+    <p class="eyebrow">Step 1 of 3</p>
+    <h2 id="w-h">How much could a portfolio lose, and why?</h2>
+    <p class="lede">Pick a ready-made portfolio, or enter what you hold. Then we'll walk you through its risk, one idea at a time.</p>
+    ${!own ? html`
+      <div class="presets">${examples.map((e, i) => html`<button type="button" key=${e.name} class="preset" style=${{ animationDelay: `${i * 50}ms` }} onClick=${() => onPick(e)}>
+        <b>${e.name}</b><span>${PRESET_NOTES[e.name] || ""}</span>
+        <span class="chips">${e.holdings.slice(0, 7).map((h) => html`<i key=${h.ticker}>${h.ticker}</i>`)}</span></button>`)}</div>
+      ${savedPortfolios && savedPortfolios.length ? html`<p class="eyebrow" style=${{ marginTop: "18px" }}>Your saved portfolios</p>
+        <div class="presets">${savedPortfolios.map((p) => html`<button type="button" key=${p.id} class="preset" onClick=${() => onPick({ name: p.name, source: demo ? "stored" : p.source, holdings: p.holdings, value: p.value })}>
+          <b>${p.name}</b><span class="chips">${p.holdings.slice(0, 7).map((h) => html`<i key=${h.ticker}>${h.ticker}</i>`)}</span></button>`)}</div>` : null}
+      <button type="button" class="secondary big" onClick=${() => setOwn(true)}>Enter my own holdings →</button>`
+    : html`<form class="own" onSubmit=${go}>
+      <div class="ownrows">
+        <span class="hdr">Ticker or company</span><span class="hdr">How much (any units: $, shares of 100…)</span><span></span>
+        ${rows.map((r, i) => html`<${React.Fragment} key=${i}>
+          <${TickerInput} id=${"o" + i} value=${r.ticker} options=${options} onChange=${(v) => set(i, "ticker", v)} label=${`holding ${i + 1}`} />
+          <input type="number" step="any" placeholder="equal" value=${r.weight} onInput=${(e) => set(i, "weight", e.target.value)} aria-label=${`holding ${i + 1} amount`} />
+          <button type="button" class="icon" aria-label=${`remove holding ${i + 1}`} onClick=${() => setRows(rows.filter((_, j) => j !== i))}>✕</button><//>`)}
+      </div>
+      <button type="button" class="link" onClick=${() => setRows([...rows, { ticker: "", weight: "" }])}>+ Add a holding</button>
+      <p class="caption">${demo ? `This demo has daily prices for about ${options.length} large US stocks and funds; type a name to find one.` : "Any ticker Yahoo Finance knows. Leave amounts empty to split equally; a negative amount is a short position."}</p>
+      <div class="flownav"><button type="button" class="secondary" onClick=${() => setOwn(false)}>← Presets</button>
+        <button class="run" disabled=${!filled.length}>Next: settings →</button></div>
+    </form>`}
+  </section>`;
+}
+
+// ---- step 2: two questions
+function Settings({ pick, plan, setPlan, status, onBack, onGo }) {
+  const demo = status && status.demo;
+  const chips = [10000, 100000, 1000000];
+  return html`<section class="flow" aria-labelledby="s-h">
+    <p class="eyebrow">Step 2 of 3 · ${pick.name}</p>
+    <h2 id="s-h">Two quick questions</h2>
+    <label class="q" for="s-value">How much is invested?</label>
+    <div class="valuerow">
+      <span class="dollar">$</span><input id="s-value" type="number" min="1" step="any" value=${plan.value} onInput=${(e) => setPlan({ ...plan, value: e.target.value })} />
+      ${chips.map((c) => html`<button type="button" key=${c} class=${"chip" + (Number(plan.value) === c ? " on" : "")} onClick=${() => setPlan({ ...plan, value: c })}>${money(c)}</button>`)}
+    </div>
+    <p class="q">How cautious should we be?</p>
+    <div class="choices" role="radiogroup" aria-label="How cautious">
+      ${Object.entries(CAUTION).map(([k, c]) => html`<button type="button" role="radio" aria-checked=${plan.caution === k} key=${k}
+        class=${"choice" + (plan.caution === k ? " on" : "")} onClick=${() => setPlan({ ...plan, caution: k })}><b>${c.label}</b><span>${c.line}</span></button>`)}
+    </div>
+    <details class="more"><summary>More options</summary>
+      <div class="row2">
+        <div><label for="s-years">Years of price history</label><input id="s-years" type="number" min="2" max=${demo ? demo.max_years : 15} value=${plan.years} onInput=${(e) => setPlan({ ...plan, years: e.target.value })} /></div>
+        ${demo ? html`<div><label>Prices</label><div class="static">Daily closes to ${demo.data_to}</div></div>`
+          : html`<div><label for="s-source">Data source</label><select id="s-source" value=${pick.source} disabled=${true}><option>${pick.source === "bundled" ? "Bundled (offline)" : "Yahoo Finance"}</option></select></div>`}
+      </div>
+      ${demo ? null : html`<label for="s-models">Models</label><select id="s-models" value=${plan.models || (status ? status.default_models : "fast")} onChange=${(e) => setPlan({ ...plan, models: e.target.value })}>
+        <option value="all">All 8 (slower)</option><option value="fast">The 4 fast ones</option></select>`}
+    </details>
+    <div class="flownav"><button type="button" class="secondary" onClick=${onBack}>← Portfolio</button>
+      <button type="button" class="run" disabled=${!(Number(plan.value) > 0)} onClick=${onGo}>Show me →</button></div>
+  </section>`;
+}
+
+// ---- step 3: the story
+function buildCards({ r, stress, opt, caution }) {
+  const value = r.input.value;
+  const cfg = CAUTION[caution];
+  const c = cfg.c;
+  const pick = (conf) => r.risk.next_day.find((x) => x.model === "combined" && Math.abs(x.confidence - conf) < 1e-9);
+  const main = pick(c) || pick(Math.max(...r.input.confidence));
+  const head = cfg.es ? main.es : main.var;
+  const returns = r.analytics.series.returns;
+  const worstDays = r.analytics.returns.worst_days.slice(0, 3);
+  const v = r.analytics.volatility;
+  const bt = r.risk.backtest.find((b) => b.model === "combined" && Math.abs(b.confidence - c) < 1e-9);
+  const fc = r.risk.forecasts[level(c)] || r.risk.forecasts[Object.keys(r.risk.forecasts)[0]];
+  const scen = stress && stress.scenarios ? stress.scenarios.filter((s) => s.available && s.total_return != null) : [];
+  const worst = scen.length ? scen.reduce((a, b) => (b.total_return < a.total_return ? b : a)) : null;
+  const assets = r.analytics.assets;
+  const top = assets.length > 1 ? assets.reduce((a, b) => (b.risk_contribution > a.risk_contribution ? b : a)) : null;
+  const ratio = v.ewma_now / v.realized_full;
+  const cards = [];
+
+  cards.push({ key: "bad", title: cfg.es ? "Your very bad days" : "Your bad day",
+    number: head * value, numberClass: "neg", numberNote: `${pct(head, 1)} of ${money(value)}`,
+    text: cfg.es
+      ? html`About 1 trading day in 100 is a very bad one. On those days this portfolio would lose <b>${money(head * value)}</b> on average. Every bar below is how many past days ended with that gain or loss; the red ones are the days past the bad-day line.`
+      : html`On ${oneIn(c) - 1} trading days out of ${oneIn(c)}, this portfolio should lose less than <b>${money(head * value)}</b>. Every bar below is how many past days ended with that gain or loss; the red ones crossed the line.`,
+    picture: html`<${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} />`, terms: ["var", "confidence"] });
+
+  cards.push({ key: "worse", title: "When it's worse than that",
+    number: cfg.es ? -worstDays[0].return * value : main.es * value, numberClass: "neg",
+    numberNote: cfg.es ? `the worst day, ${worstDays[0].date}` : "the average of the days past the line",
+    text: cfg.es
+      ? html`The line is not a floor. The single worst day in this history lost <b>${money(-worstDays[0].return * value)}</b>, ${num(-worstDays[0].return / main.es, 1)} times the average very bad day.`
+      : html`The line is not a floor. When a day does cross it, the loss averages <b>${money(main.es * value)}</b>, and the worst day in this history lost ${money(-worstDays[0].return * value)}.`,
+    picture: html`<div><${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} zoomTail=${true} />
+      <ul class="days">${worstDays.map((d) => html`<li key=${d.date}><span>${d.date}</span><b class="neg">−${money(-d.return * value)}</b></li>`)}</ul></div>`,
+    terms: ["es", "tails"] });
+
+  cards.push({ key: "now", title: ratio > 1.15 ? "Markets are rougher than usual" : ratio < 0.85 ? "Markets are calmer than usual" : "Markets are about as calm as usual",
+    number: null,
+    text: html`This portfolio's prices are swinging about <b>${pct(v.ewma_now, 0)} a year</b> right now, against ${pct(v.realized_full, 0)} on average since ${r.data.start.slice(0, 4)}.${" "}
+      ${ratio > 1.15 ? "The bad-day figure is higher because of that; it falls back as markets settle." : ratio < 0.85 ? "Calm spells end, often suddenly, so the bad-day figure can rise quickly." : "So the bad-day figure is close to its usual level."}`,
+    picture: html`<${Gauge} now=${v.ewma_now} usual=${v.realized_full} />`, terms: ["volatility", "ewma"] });
+
+  if (bt && fc) {
+    const days = Math.round(bt.expected / (1 - c));
+    const n = fc.dates.length, from = Math.max(0, n - days);
+    const verdict = bt.traffic_light === "green" ? "The estimate has held up" : bt.traffic_light === "yellow" ? "The estimate has been a little optimistic" : "The estimate has been too optimistic";
+    cards.push({ key: "held", title: verdict, number: null,
+      text: html`We checked: each day for the last ${days} trading days, we made the same estimate from the days before, then looked at what happened. Losses crossed the line on <b>${bt.breaches} days</b>; about ${num(bt.expected, 1)} would be expected.`,
+      picture: html`<${LineChart} dates=${fc.dates.slice(from)} height=${200}
+        bars=${{ name: "real loss", color: css("--line"), values: fc.loss.slice(from).map((l) => Math.max(0, l) * value) }}
+        series=${[{ name: "the estimate made the day before", color: css("--s1"), values: fc.combined_var.slice(from).map((x) => (x == null ? null : x * value)) }]}
+        markers=${fc.loss.slice(from).map((l, i) => (fc.combined_var[from + i] != null && l > fc.combined_var[from + i] ? { i, v: l * value, color: css("--bad") } : null)).filter(Boolean)}
+        yFormat=${(x) => money(x)} />`, terms: ["backtest", "breach"] });
+  }
+
+  if (worst) {
+    const rows = [...scen].sort((a, b) => a.total_return - b.total_return).slice(0, 6).map((s) => ({ k: s.name, v: s.total_return }));
+    cards.push({ key: "crisis", title: "If a past crisis happened again", number: -worst.total_return * value, numberClass: "neg",
+      numberNote: `${worst.name}, ${worst.from.slice(0, 7)} to ${worst.to.slice(0, 7)}`,
+      text: html`Bad days pass; crises last months. Replaying the ${worst.name} on today's holdings loses <b>${money(-worst.total_return * value)}</b>, ${num(-worst.total_return / main.var, 0)} bad days' worth, held through without selling.`,
+      picture: html`<${Bars} rows=${rows} value=${value} />`, terms: ["stress", "drawdown"] });
+  }
+
+  if (top && assets.length > 1) {
+    const rows = [...assets].sort((a, b) => b.risk_contribution - a.risk_contribution).slice(0, 8);
+    const gap = top.risk_contribution - top.weight;
+    cards.push({ key: "where", title: gap > 0.05 ? `${top.ticker} carries more than its share` : "The risk is spread evenly",
+      number: null,
+      text: gap > 0.05
+        ? html`<b>${top.ticker}</b> is ${pct(top.weight, 0)} of the money but ${pct(top.risk_contribution, 0)} of the day-to-day swings. Holdings that move a lot, or together, take a bigger share of the risk than of the money.`
+        : html`Each holding's share of the swings is close to its share of the money: no single position dominates.`,
+      picture: html`<${ContributionBars} assets=${rows} />`, terms: ["risk_share", "diversification"] });
+  }
+
+  if (opt && opt.suggested && opt.current && opt.suggested.vol < opt.current.vol * 0.97) {
+    const cut = 1 - opt.suggested.vol / opt.current.vol;
+    cards.push({ key: "calmer", title: "A calmer mix of the same holdings", number: cut, numberClass: "pos", numberFormat: (x) => "−" + pct(x, 0) + " swings",
+      numberNote: `${pct(opt.current.vol, 0)} → ${pct(opt.suggested.vol, 0)} a year`,
+      text: html`Keeping the same holdings but changing how much goes into each would have made the portfolio ${pct(cut, 0)} less jumpy over the last ${Math.round(opt.window_days / 252)} years. This is the lowest-swing mix, not advice: it says nothing about returns.`,
+      picture: html`<${Bars} unit="pct" rows=${opt.tickers.map((t, i) => ({ k: `${t}: ${pct(opt.current.weights[i], 0)} →`, v: opt.suggested.weights[i] }))} />`,
+      terms: ["min_variance", "volatility"], apply: { tickers: opt.tickers, weights: opt.suggested.weights } });
+  }
+  return cards;
+}
+
+function StoryCard({ card }) {
+  const n = useCountUp(card.number);
+  const fmt = card.numberFormat || ((x) => money(x));
+  return html`<article class="card">
+    <h2>${card.title}</h2>
+    ${card.number != null ? html`<div class="big"><span class=${card.numberClass || ""}>${fmt(n)}</span><small>${card.numberNote}</small></div>` : null}
+    <p class="story-text">${card.text}</p>
+    <div class="picture">${card.picture}</div>
+    <${Explain} terms=${card.terms} />
+  </article>`;
+}
+
+function Story({ pick, plan, r, extras, onDone, onRestart, onApply }) {
+  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution }) : []), [r, extras]);
+  const [i, setI] = useState(0);
+  const total = cards.length + 1;                   // the last card is the ending
+  const next = () => setI((k) => Math.min(total - 1, k + 1));
+  const back = () => setI((k) => Math.max(0, k - 1));
+  useEffect(() => {
+    const key = (e) => { if (e.target.closest && e.target.closest("input, select, textarea")) return;
+      if (e.key === "ArrowRight") next(); else if (e.key === "ArrowLeft") back(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [total]);
+  const touch = useRef(null);
+  const heading = useRef(null);
+  useEffect(() => { if (heading.current) heading.current.focus(); }, [i]);
+  const card = cards[i];
+  return html`<section class="flow story" aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`}
+      onTouchStart=${(e) => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd=${(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60) (dx < 0 ? next : back)(); }}>
+    <div class="storybar">
+      <span class="eyebrow">${pick.name} · ${money(r.input.value)}</span>
+      <div class="dots" role="tablist" aria-label="Story progress">${Array.from({ length: total }, (_, k) => html`<button key=${k} type="button" role="tab"
+        aria-selected=${k === i} aria-label=${k < cards.length ? cards[k].title : "What next"} class=${"dot" + (k === i ? " on" : k < i ? " seen" : "")} onClick=${() => setI(k)}></button>`)}</div>
+      <button type="button" class="link" onClick=${onDone}>Skip to all the details</button>
+    </div>
+    <div class="cardwrap" key=${i} ref=${heading} tabIndex="-1" aria-live="polite">
+      ${card ? html`<${StoryCard} card=${card} />` : html`<article class="card end">
+        <h2>That's the story</h2>
+        <p class="story-text">Everything here, and more, is in the full view: every model's figures, ten crises and your own what-ifs, options, other ways to weight the holdings, and a live market simulation.</p>
+        <div class="endbtns">
+          <button type="button" class="run" onClick=${onDone}>Explore everything →</button>
+          ${cards.find((c) => c.apply) ? html`<button type="button" class="secondary" onClick=${() => onApply(cards.find((c) => c.apply).apply)}>Retell it with the calmer mix</button>` : null}
+          <button type="button" class="secondary" onClick=${onRestart}>Try another portfolio</button>
+          <button type="button" class="secondary" onClick=${() => setI(0)}>Start the story again</button>
+        </div>
+        <p class="caption">From daily prices ${r.data.start} to ${r.data.end}. Past patterns can break: these are estimates, not predictions or investment advice.</p>
+      </article>`}
+    </div>
+    <div class="flownav">
+      <button type="button" class="secondary" disabled=${i === 0} onClick=${back}>← Back</button>
+      <span class="caption" style=${{ margin: 0 }}>${i + 1} of ${total}</span>
+      ${i < total - 1 ? html`<button type="button" class="run" onClick=${next}>Next →</button>` : html`<span></span>`}
+    </div>
+  </section>`;
+}
+
+// While the numbers are computed: what is happening, step by step
+function Working({ pick, phase, error, onBack }) {
+  const steps = ["Loading prices and running the risk models", "Replaying past crises", "Looking for a calmer mix"];
+  return html`<section class="flow working" aria-live="polite">
+    <p class="eyebrow">${pick.name}</p>
+    <h2>${error ? "Something went wrong" : "Working it out…"}</h2>
+    ${error ? html`<div class="error" role="alert">${error}</div><div class="flownav"><button type="button" class="secondary" onClick=${onBack}>← Change the portfolio</button><span></span></div>`
+      : html`<ol class="steps">${steps.map((s, k) => html`<li key=${k} class=${k < phase ? "done" : k === phase ? "now" : ""}>${k < phase ? "✓" : k === phase ? html`<span class="spinner"></span>` : "·"} ${s}</li>`)}</ol>`}
+  </section>`;
+}
+
 function App() {
   const [status, setStatus] = useState(null);
   const [examples, setExamples] = useState([]);
@@ -1216,6 +1536,39 @@ function App() {
     return () => clearInterval(id);
   }, [live]);
   const demo = status && status.demo;
+  // Phase 28: the guided flow. A link to a dashboard tab (#risk, ...) skips it.
+  const [stage, setStage] = useState(() => (location.hash.length > 1 && TABS.some(([k]) => "#" + k === location.hash) ? "dashboard" : "welcome"));
+  const [pick, setPick] = useState(null);
+  const [plan, setPlan] = useState({ value: 100000, caution: "cautious", years: 3, models: null });
+  const [flow, setFlow] = useState({ phase: 0, error: null, extras: {} });
+  const [initial, setInitial] = useState(null);         // the dashboard form starts from what the story showed
+  const go = (s) => { setStage(s); window.scrollTo(0, 0); };
+  const tell = async (p) => {
+    go("working");
+    setFlow({ phase: 0, error: null, extras: {} });
+    const req = { holdings: p.holdings, source: p.source, years: Number(plan.years) || 3, value: Number(plan.value),
+      confidence: FLOW_CONFIDENCE, models: plan.models || (status ? status.default_models : "fast"), combination: "equal" };
+    try {
+      const res = await post(req);
+      lastReq.current = req;
+      setResult(res); setError(null);
+      setInitial({ ...req, at: Date.now() });
+      setFlow((f) => ({ ...f, phase: 1 }));
+      // crises and a calmer mix are extras: a card is left out if its request fails
+      const std = { ...res.input, value: 100000 };       // the demo stores these for its standard amount
+      const stressP = fetch("/api/stress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(stressBody(std, DEFAULT_SHOCKS, 10, 20)) })
+        .then((x) => readJson(x, "")).catch(() => null);
+      const longOnly = res.input.weights.length > 1 && res.input.weights.every((w) => w > 0);
+      const stressRes = await stressP;
+      setFlow((f) => ({ ...f, phase: 2 }));
+      const optRes = !longOnly ? null : await fetch("/api/optimize", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ holdings: res.input.tickers.map((t, i) => ({ ticker: t, weight: res.input.weights[i] })), source: res.input.source,
+          years: res.input.years, method: "min_variance", min_weight: 0, max_weight: 1, gamma: 5 }) }).then((x) => readJson(x, "")).catch(() => null);
+      setFlow({ phase: 3, error: null, extras: { stress: stressRes, opt: optRes } });
+      go("story");
+    } catch (e) { setFlow((f) => ({ ...f, error: e.message })); }
+  };
+  const [saved, setSaved] = useState(null);
   // Phase 26: who is signed in; null until known, and accounts may be off on this server
   const [me, setMe] = useState(null);
   const [acctOn, setAcctOn] = useState(false);
@@ -1230,15 +1583,18 @@ function App() {
     setShownJob({ ...j, at: Date.now() });
     if (j.kind === "backtest") setTab("risk");
   };
+  useEffect(() => { if (me) api("GET", "/api/portfolios").then((x) => setSaved(x.portfolios)).catch(() => {}); else setSaved(null); }, [me]);
   const acct = useMemo(() => ({ me, enabled: acctOn, status: status && status.accounts, demo: !!demo }), [me, acctOn, status, demo]);
   return html`<${Gloss.Provider} value=${gloss}><${Account.Provider} value=${acct}><div>
     <header>
-      <h1>qre · Portfolio risk</h1><span class="sub">How much a portfolio could lose, and why</span>
+      <h1><a href="#" class="brand" onClick=${(e) => { e.preventDefault(); go("welcome"); }}>qre · Portfolio risk</a></h1><span class="sub">How much a portfolio could lose, and why</span>
       <div class="hright">
-        <div class="modes" role="group" aria-label="Level of detail">
+        ${stage === "dashboard" ? html`<button type="button" class="secondary small" onClick=${() => go("welcome")}>New portfolio story</button>` : null}
+        ${stage === "dashboard" ? null : html`<button type="button" class="link small" onClick=${() => go("dashboard")}>Go to the full view</button>`}
+        ${stage !== "dashboard" ? null : html`<div class="modes" role="group" aria-label="Level of detail">
           ${[["simple", "Simple"], ["expert", "Expert"]].map(([k, n]) => html`<button key=${k} type="button" aria-pressed=${mode === k} class=${mode === k ? "on" : ""} onClick=${() => setMode(k)}>${n}</button>`)}
-        </div>
-        <button type="button" class="secondary small" onClick=${() => setDrawer(true)}>Glossary</button>
+        </div>`}
+        ${stage === "dashboard" ? html`<button type="button" class="secondary small" onClick=${() => setDrawer(true)}>Glossary</button>` : null}
         ${!acctOn ? null : me ? html`<button type="button" class="secondary small" aria-haspopup="dialog" onClick=${() => setAcctDrawer(true)}>${me.username} ▾</button>`
           : html`<button type="button" class="secondary small" onClick=${() => setAuth(true)}>Sign in</button>`}
         ${simple ? null : html`<span class="pill">${status ? status.engine : "connecting…"}</span>`}
@@ -1246,9 +1602,18 @@ function App() {
     </header>
     ${demo ? html`<div class="demobar"><b>Public demo.</b> ${simple ? html`Prices are daily closes, updated each evening (latest ${demo.data_to}). Not investment advice. <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">Source on GitHub</a>.`
       : html`Daily closes, updated each trading evening; latest close ${demo.data_to}. Prices do not move during the day. For any ticker, all eight models and live quotes, run it yourself: <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">source on GitHub</a>. Not investment advice.`}</div>` : null}
-    <div class="layout">
+    ${stage === "welcome" ? html`<main class="flowwrap"><${Welcome} examples=${examples} status=${status} savedPortfolios=${saved}
+        onPick=${(p) => { setPick(p); if (p.value) setPlan({ ...plan, value: p.value }); go("settings"); }} /></main>` : null}
+    ${stage === "settings" && pick ? html`<main class="flowwrap"><${Settings} pick=${pick} plan=${plan} setPlan=${setPlan} status=${status}
+        onBack=${() => go("welcome")} onGo=${() => tell(pick)} /></main>` : null}
+    ${stage === "working" && pick ? html`<main class="flowwrap"><${Working} pick=${pick} phase=${flow.phase} error=${flow.error} onBack=${() => go("welcome")} /></main>` : null}
+    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras}
+        onDone=${() => { go("dashboard"); setTab("overview"); }} onRestart=${() => go("welcome")}
+        onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \(calmer mix\))?$/, " (calmer mix)"),
+          holdings: a.tickers.map((t, i) => ({ ticker: t, weight: Math.round(10000 * a.weights[i]) / 100 })) }; setPick(p); tell(p); }} /></main>` : null}
+    ${stage !== "dashboard" ? null : html`<div class="layout">
       <${PortfolioForm} status=${status} examples=${examples} onRun=${run} busy=${busy} live=${live} setLive=${setLive} apply=${apply}
-        simple=${simple} narrow=${narrow} hasResult=${!!result} loadPort=${loadPort} onSignIn=${() => setAuth(true)} />
+        simple=${simple} narrow=${narrow} hasResult=${!!result} loadPort=${loadPort} onSignIn=${() => setAuth(true)} initial=${initial} />
       <div class="main" aria-busy=${busy}>
         ${error ? html`<div class="error" role="alert"><b>Couldn't analyze this portfolio:</b> ${error}</div>` : null}
         ${busy && result ? html`<div class="updating" role="status"><span class="spinner"></span>Updating…</div>` : null}
@@ -1257,7 +1622,7 @@ function App() {
           : html`<div class="panel empty">${busy || (demo && !error) ? html`<span class="spinner"></span>${demo ? "Loading the first example…" : "Analyzing…"}`
             : html`Enter holdings and weights, then <b>Analyze risk</b>. The bundled six stocks work offline; any other ticker downloads from Yahoo Finance.`}</div>`}
       </div>
-    </div>
+    </div>`}
     ${pop ? html`<${TermPopover} k=${pop.k} anchor=${pop.anchor} onClose=${() => setPop(null)} onAll=${() => { setPop(null); setDrawer(true); }} />` : null}
     ${drawer ? html`<${GlossaryDrawer} onClose=${() => setDrawer(false)} />` : null}
     ${auth ? html`<${AuthModal} onClose=${() => setAuth(false)} onDone=${(u) => { setMe(u); setAuth(false); }} />` : null}

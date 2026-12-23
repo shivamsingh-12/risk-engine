@@ -1,0 +1,13 @@
+case,value,seconds_to_first_card
+Six large stocks,100000,0.09
+Big tech,100000,0.1
+60/40 stocks and bonds,100000,0.09
+Multi-asset,100000,0.09
+"Long stocks, short financials",100000,0.07
+Six large stocks,10000,0.08
+Big tech,10000,0.07
+60/40 stocks and bonds,10000,0.08
+Multi-asset,10000,0.09
+"Long stocks, short financials",10000,0.07
+"own: MSFT and KO, first time",25000,2.85
+"own: MSFT and KO, again",25000,0.08

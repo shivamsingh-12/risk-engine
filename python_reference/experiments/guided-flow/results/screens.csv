@@ -1,0 +1,89 @@
+device,preset,view,screen,words,numbers,terms,term_list,fits_one_screen,grade,axe_serious
+laptop,Six large stocks,story,1: Your bad day,53,11,0,,true,2.9,0
+laptop,Six large stocks,story,2: When it's worse than that,54,21,0,,true,2.7,0
+laptop,Six large stocks,story,3: Markets are rougher than usual,54,8,0,,true,5.3,0
+laptop,Six large stocks,story,4: The estimate has held up,62,22,1,breach,true,1.9,0
+laptop,Six large stocks,story,5: If a past crisis happened again,64,19,0,,true,4.4,0
+laptop,Six large stocks,story,6: CAT carries more than its share,67,17,1,volatility,true,5.0,0
+laptop,Six large stocks,story,7: A calmer mix of the same holdings,65,20,0,,true,5.5,0
+laptop,Six large stocks,story,8: That's the story,74,9,0,,true,8.0,0
+laptop,Six large stocks,full view (Phase 24),first screen of 1130 px,249,72,2,volatility / weights,false,5.1,0
+laptop,Big tech,story,1: Your bad day,52,11,0,,true,2.9,0
+laptop,Big tech,story,2: When it's worse than that,53,21,0,,true,2.7,0
+laptop,Big tech,story,3: Markets are rougher than usual,53,8,0,,true,5.3,0
+laptop,Big tech,story,4: The estimate has been a little optimistic,63,23,1,breach,true,1.9,0
+laptop,Big tech,story,5: If a past crisis happened again,64,19,0,,true,4.4,0
+laptop,Big tech,story,6: NVDA carries more than its share,66,17,1,volatility,true,5.0,0
+laptop,Big tech,story,7: A calmer mix of the same holdings,64,20,0,,true,5.5,0
+laptop,Big tech,story,8: That's the story,73,9,0,,true,8.0,0
+laptop,Big tech,full view (Phase 24),first screen of 1130 px,248,70,2,volatility / weights,false,5.8,0
+laptop,60/40 stocks and bonds,story,1: Your bad day,53,13,0,,true,2.9,0
+laptop,60/40 stocks and bonds,story,2: When it's worse than that,54,23,0,,true,2.7,0
+laptop,60/40 stocks and bonds,story,3: Markets are rougher than usual,54,10,0,,true,5.3,0
+laptop,60/40 stocks and bonds,story,4: The estimate has been a little optimistic,64,24,1,breach,true,1.9,0
+laptop,60/40 stocks and bonds,story,5: If a past crisis happened again,63,22,0,,true,4.4,0
+laptop,60/40 stocks and bonds,story,6: SPY carries more than its share,63,11,1,volatility,true,5.0,0
+laptop,60/40 stocks and bonds,story,7: A calmer mix of the same holdings,61,14,0,,true,5.5,0
+laptop,60/40 stocks and bonds,story,8: That's the story,74,11,0,,true,8.0,0
+laptop,60/40 stocks and bonds,full view (Phase 24),first screen of 992 px,286,68,3,volatility / Confidence levels / weights,false,5.8,0
+laptop,Multi-asset,story,1: Your bad day,51,11,0,,true,2.9,0
+laptop,Multi-asset,story,2: When it's worse than that,52,21,0,,true,2.7,0
+laptop,Multi-asset,story,3: Markets are rougher than usual,52,8,0,,true,5.3,0
+laptop,Multi-asset,story,4: The estimate has been a little optimistic,62,21,1,breach,true,1.9,0
+laptop,Multi-asset,story,5: If a past crisis happened again,63,19,0,,true,4.4,0
+laptop,Multi-asset,story,6: SPY carries more than its share,66,19,1,volatility,true,5.0,0
+laptop,Multi-asset,story,7: A calmer mix of the same holdings,64,22,0,,true,5.5,0
+laptop,Multi-asset,story,8: That's the story,72,9,0,,true,8.0,0
+laptop,Multi-asset,full view (Phase 24),first screen of 1191 px,272,76,1,weights,false,5.8,0
+laptop,"Long stocks, short financials",story,1: Your bad day,54,11,0,,true,2.9,0
+laptop,"Long stocks, short financials",story,2: When it's worse than that,55,21,0,,true,2.7,0
+laptop,"Long stocks, short financials",story,3: Markets are about as calm as usual,53,8,0,,true,6.3,0
+laptop,"Long stocks, short financials",story,4: The estimate has held up,63,22,1,breach,true,1.9,0
+laptop,"Long stocks, short financials",story,5: If a past crisis happened again,67,21,1,volatility,true,3.3,0
+laptop,"Long stocks, short financials",story,6: SPY carries more than its share,65,11,1,volatility,true,5.0,0
+laptop,"Long stocks, short financials",story,7: That's the story,69,9,0,,true,8.0,0
+laptop,"Long stocks, short financials",full view (Phase 24),first screen of 968 px,287,71,3,volatility / Confidence levels / weights,false,4.8,0
+phone,Six large stocks,story,1: Your bad day,53,11,0,,true,2.9,0
+phone,Six large stocks,story,2: When it's worse than that,54,21,0,,true,2.7,0
+phone,Six large stocks,story,3: Markets are rougher than usual,54,8,0,,true,5.3,0
+phone,Six large stocks,story,4: The estimate has held up,62,22,1,breach,true,1.9,0
+phone,Six large stocks,story,5: If a past crisis happened again,64,19,0,,true,4.4,0
+phone,Six large stocks,story,6: CAT carries more than its share,67,17,1,volatility,true,5.0,0
+phone,Six large stocks,story,7: A calmer mix of the same holdings,65,20,0,,true,5.5,0
+phone,Six large stocks,story,8: That's the story,74,9,0,,true,8.0,0
+phone,Six large stocks,full view (Phase 24),first screen of 1895 px,61,21,0,,false,5.1,0
+phone,Big tech,story,1: Your bad day,52,11,0,,true,2.9,0
+phone,Big tech,story,2: When it's worse than that,53,21,0,,true,2.7,0
+phone,Big tech,story,3: Markets are rougher than usual,53,8,0,,true,5.3,0
+phone,Big tech,story,4: The estimate has been a little optimistic,63,23,1,breach,true,1.9,0
+phone,Big tech,story,5: If a past crisis happened again,64,19,0,,true,4.4,0
+phone,Big tech,story,6: NVDA carries more than its share,66,17,1,volatility,true,5.0,0
+phone,Big tech,story,7: A calmer mix of the same holdings,64,20,0,,true,5.5,0
+phone,Big tech,story,8: That's the story,73,9,0,,true,8.0,0
+phone,Big tech,full view (Phase 24),first screen of 1918 px,61,21,0,,false,5.8,0
+phone,60/40 stocks and bonds,story,1: Your bad day,53,13,0,,true,2.9,0
+phone,60/40 stocks and bonds,story,2: When it's worse than that,54,23,0,,true,2.7,0
+phone,60/40 stocks and bonds,story,3: Markets are rougher than usual,54,10,0,,true,5.3,0
+phone,60/40 stocks and bonds,story,4: The estimate has been a little optimistic,64,24,1,breach,true,1.9,0
+phone,60/40 stocks and bonds,story,5: If a past crisis happened again,63,22,0,,true,4.4,0
+phone,60/40 stocks and bonds,story,6: SPY carries more than its share,63,11,1,volatility,true,5.0,0
+phone,60/40 stocks and bonds,story,7: A calmer mix of the same holdings,61,14,0,,true,5.5,0
+phone,60/40 stocks and bonds,story,8: That's the story,74,11,0,,true,8.0,0
+phone,60/40 stocks and bonds,full view (Phase 24),first screen of 1798 px,57,17,0,,false,5.8,0
+phone,Multi-asset,story,1: Your bad day,51,11,0,,true,2.9,0
+phone,Multi-asset,story,2: When it's worse than that,52,21,0,,true,2.7,0
+phone,Multi-asset,story,3: Markets are rougher than usual,52,8,0,,true,5.3,0
+phone,Multi-asset,story,4: The estimate has been a little optimistic,62,21,1,breach,true,1.9,0
+phone,Multi-asset,story,5: If a past crisis happened again,63,19,0,,true,4.4,0
+phone,Multi-asset,story,6: SPY carries more than its share,66,19,1,volatility,true,5.0,0
+phone,Multi-asset,story,7: A calmer mix of the same holdings,63,20,0,,true,5.5,0
+phone,Multi-asset,story,8: That's the story,72,9,0,,true,8.0,0
+phone,Multi-asset,full view (Phase 24),first screen of 1944 px,62,22,0,,false,5.8,0
+phone,"Long stocks, short financials",story,1: Your bad day,54,11,0,,true,2.9,0
+phone,"Long stocks, short financials",story,2: When it's worse than that,55,21,0,,true,2.7,0
+phone,"Long stocks, short financials",story,3: Markets are about as calm as usual,53,8,0,,true,6.3,0
+phone,"Long stocks, short financials",story,4: The estimate has held up,63,22,1,breach,true,1.9,0
+phone,"Long stocks, short financials",story,5: If a past crisis happened again,67,21,1,volatility,true,3.3,0
+phone,"Long stocks, short financials",story,6: SPY carries more than its share,65,11,1,volatility,true,5.0,0
+phone,"Long stocks, short financials",story,7: That's the story,69,9,0,,true,8.0,0
+phone,"Long stocks, short financials",full view (Phase 24),first screen of 1801 px,59,19,0,,false,4.8,0

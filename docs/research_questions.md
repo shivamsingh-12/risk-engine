@@ -37,6 +37,7 @@ Each experiment asks one question. This file lists them with the short answer an
 | 29 | Does the redesign get a visitor to the answer, and explain it? | On phones the answer moved from the third screen to the first and the page became a fifth as long; 30 of 31 terms are explained where they appear (none before); every section is one click away; automated accessibility problems 19 to 0 | usability (js) |
 | 30 | Which VaR method can be trusted for a book with options? | Implied volatility, not curvature, is what the usual methods miss: full repricing with spot moves only breached 6.7% (short straddle) to 49% (long straddle) of days, with VIX moves 1.2 to 1.7%; filtered historical with volatility moves held up best, also in crises, but its breaches cluster | options (cpp) |
 | 31 | Do background jobs survive workers that crash? | Yes: 26 random kills lost no job and gave none two results (interrupted jobs ran again, 18% slower overall); a job restarts about one lease after its worker dies; without fencing a paused worker overwrote the newer result 5 times in 5, with it never | job-durability (py) |
+| 33 | Does telling the results as a story show less at once, without leaving anything out? | Yes on a laptop: a card has a quarter of the words and numbers of the full page's first screen (61 against 268 words), all 39 cards fit one screen on a laptop and a phone, and all 40 summary figures are told; on a phone the gain is order rather than amount; presets reach the first card in under 0.1 s at 0.1 CPU | guided-flow (js) |
 
 **Open questions**
 

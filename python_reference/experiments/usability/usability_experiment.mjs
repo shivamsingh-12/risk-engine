@@ -30,7 +30,7 @@ async function open(browser, url, viewport, mode) {
   if (mode) await ctx.addInitScript((m) => { try { localStorage.setItem("qre-mode", m); } catch (e) {} }, mode);
   const page = await ctx.newPage();
   const t0 = Date.now();
-  await page.goto(url);
+  await page.goto(url + "#overview");               // Phase 28: the site now opens on the guided flow; this opens the full view
   // the answer: the one-day VaR of the first example in dollars; both versions show it
   await page.waitForFunction(() => /\$2,0\d\d/.test(document.body.innerText), null, { timeout: 120000 });
   const ms = Date.now() - t0;
