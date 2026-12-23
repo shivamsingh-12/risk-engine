@@ -33,11 +33,14 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import numpy as np
+
 from qre.data import hardening as hd
-from qre.web import data, streaming
+from qre.web import data, streaming, tickers
 from qre.web.server import App
 
 MAX_HOLDINGS = 10
+MIN_DAYS = 500                   # a ticker needs prices on 90% of the last this-many rows to be offered
 MAX_YEARS = 5
 MAX_VALUE = 1e12
 WAITING = 4                      # requests that may wait for the slot
@@ -78,7 +81,9 @@ class StoredPrices:
 
     def __init__(self, path=data.LONG_HISTORY):
         self.table = hd.load_price_csv(path)
-        self.tickers = [t for t in self.table.tickers if not t.startswith("^") and t not in EXCLUDED]
+        recent = np.isfinite(self.table.prices[-MIN_DAYS:])            # blanks on holidays and odd missing days are fine
+        self.tickers = [t for j, t in enumerate(self.table.tickers) if not t.startswith("^") and t not in EXCLUDED
+                        and recent[:, j].sum() >= 0.9 * MIN_DAYS]
         self.last_date = dt.date.fromisoformat(self.table.dates[-1])
 
     def __call__(self, tickers, start, end):
@@ -272,7 +277,7 @@ class DemoApp(App):
     def status(self):
         st = super().status()
         return {"engine": st["engine"], "yfinance": False, "default_models": "all",
-                "stream": {"available": st["stream"]["available"]},
+                "stream": {"available": st["stream"]["available"]}, "tickers": tickers.listing(self.prices.tickers),
                 "demo": {"data_to": self.prices.last_date.isoformat(), "tickers": self.prices.tickers,
                          "max_holdings": MAX_HOLDINGS, "max_years": MAX_YEARS, "stream_seconds": STREAM_S,
                          "stream_rate": STREAM_RATE, "version": self.version[:12]}}

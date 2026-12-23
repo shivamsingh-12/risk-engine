@@ -465,3 +465,11 @@ def test_stream_live_feeds_quotes_into_stdin(tmp_path):
         mgr.stop()
     with pytest.raises(data.DataError, match="simulated or live"):
         mgr.start(d, t, p, [0.5, 0.5], 1e5, source="tape")
+
+
+def test_status_suggests_known_tickers_with_names():
+    from qre.web import server, tickers
+    app = server.App(None)
+    listed = {t["symbol"]: t["name"] for t in app.status()["tickers"]}
+    assert listed["SPY"].startswith("S&P 500") and "PARA" not in listed
+    assert set(listed) == set(tickers.NAMES) - {"PARA"}

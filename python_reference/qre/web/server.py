@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
-from qre.web import analytics, data, runner
+from qre.web import analytics, data, runner, tickers
 from qre.web import optimize as optimize_app
 from qre.web import streaming
 from qre.web import stress as stress_app
@@ -88,8 +88,10 @@ class App:
         except ImportError:
             yf = False
         exe = runner.find_qre_run(self.qre_run)
+        known = [t for t in tickers.NAMES if t != "PARA"]           # suggestions; Yahoo takes any other ticker
         return {"engine": "C++ (qre_run)" if exe else "Python reference", "qre_run": exe, "yfinance": yf,
-                "default_models": "all" if exe else "fast", "stream": self._stream_status()}
+                "default_models": "all" if exe else "fast", "stream": self._stream_status(),
+                "tickers": tickers.listing(sorted(known))}
 
     def _stream_status(self):
         return self.streams.status()

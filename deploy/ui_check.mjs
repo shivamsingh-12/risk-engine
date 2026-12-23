@@ -1,0 +1,123 @@
+// Phase 24: check the page the way a visitor uses it, in a real browser.
+//
+//   cd deploy && npm install --no-save playwright@1.63.0 axe-core@4.14.1 && npx playwright install chromium
+//   node ui_check.mjs http://localhost:8000
+//
+// Checks: the plain-English summary appears on its own, explanations open and close, the tabs switch, the Simple /
+// Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
+// answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
+// Exit code 0 if every check passes.
+import { createRequire } from "node:module";
+import { chromium } from "playwright";
+
+const require = createRequire(import.meta.url);
+const AXE = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const url = (process.argv[2] || "http://localhost:8000").replace(/\/$/, "") + "/";
+const failed = [];
+let errors = [];
+
+async function check(name, fn) {
+  const t0 = Date.now();
+  try {
+    const note = (await fn()) || "";
+    console.log(`ok   ${name.padEnd(42)} ${String(Date.now() - t0).padStart(6)} ms  ${note}`);
+  } catch (e) {
+    failed.push(name);
+    console.log(`FAIL ${name.padEnd(42)} ${String(Date.now() - t0).padStart(6)} ms  ${String(e.message || e).split("\n")[0]}`);
+  }
+}
+
+const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+async function axe(page, label) {
+  await page.addScriptTag({ content: AXE });
+  const res = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa"] })).violations
+    .map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })));
+  const bad = res.filter((v) => v.impact === "serious" || v.impact === "critical");
+  must(!bad.length, `${label}: ${bad.map((v) => `${v.id} (${v.impact}, ${v.nodes})`).join(", ")}`);
+  return res.length ? `${label}: minor only (${res.map((v) => v.id).join(", ")})` : `${label}: none`;
+}
+
+const browser = await chromium.launch();
+// bypassCSP lets the test inject axe-core; the page's own Content-Security-Policy (rightly) forbids inline scripts
+const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, bypassCSP: true });
+const page = await context.newPage();
+const watch = (p) => { p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); }); p.on("pageerror", (e) => errors.push(String(e))); };
+watch(page);
+
+await check("summary appears on its own", async () => {
+  await page.goto(url);
+  const sum = page.getByRole("region", { name: "In plain terms" });
+  await sum.waitFor({ timeout: 90000 });
+  const text = await sum.innerText();
+  must(/could lose about \$[\d,]+/.test(text), "no dollar answer in the summary");
+  await page.getByText("would lose about", { exact: false }).waitFor({ timeout: 60000 });   // the crisis replay arrives
+  return text.match(/could lose about \$[\d,]+/)[0];
+});
+
+await check("explanations open and close", async () => {
+  await page.getByRole("button", { name: "Bad day" }).click();
+  const pop = page.getByRole("dialog", { name: "Value at Risk (VaR)" });
+  await pop.waitFor();
+  await page.keyboard.press("Escape");
+  await pop.waitFor({ state: "detached" });
+});
+
+await check("tabs switch and keep one panel visible", async () => {
+  for (const name of ["Risk detail", "Stress tests", "Improve", "Live", "Overview"]) {
+    await page.getByRole("tab", { name }).click();
+    must((await page.locator('[role="tabpanel"]:not([hidden])').count()) === 1, `${name}: not exactly one panel visible`);
+    must(await page.getByRole("tab", { name, selected: true }).isVisible(), `${name}: not selected`);
+  }
+  await page.getByRole("tab", { name: "Overview" }).press("ArrowRight");
+  must(await page.getByRole("tab", { name: "Risk detail", selected: true }).isVisible(), "arrow keys do not move between tabs");
+});
+
+await check("Expert shows the model tables, and stays", async () => {
+  must(!(await page.getByText("Next-day risk by model").isVisible()), "model table visible in Simple mode");
+  await page.getByRole("button", { name: "Expert" }).click();
+  await page.getByText("Next-day risk by model").waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: "Expert", pressed: true }).waitFor({ timeout: 90000 });
+  await page.getByRole("button", { name: "Simple" }).click();
+});
+
+await check("ticker box finds companies by name", async () => {
+  const box = page.getByRole("combobox", { name: "holding 1 ticker" });
+  await box.fill("micro");
+  await page.getByRole("option", { name: /MSFT/ }).click();
+  must((await box.inputValue()) === "MSFT", "choosing the suggestion did not set MSFT");
+  await page.getByText("Microsoft", { exact: true }).waitFor();
+});
+
+await check("glossary opens and searches", async () => {
+  await page.getByRole("button", { name: "Glossary" }).click();
+  const drawer = page.getByRole("dialog", { name: "Glossary" });
+  await drawer.getByRole("searchbox").fill("shortfall");
+  must((await drawer.locator("dt").count()) >= 1, "no term found for 'shortfall'");
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "detached" });
+});
+
+await check("accessibility, desktop", async () => axe(page, "desktop"));
+
+await check("phones see the answer before the form", async () => {
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, bypassCSP: true });
+  watch(phone);
+  await phone.goto(url);
+  const sum = phone.getByRole("region", { name: "In plain terms" });
+  await sum.waitFor({ timeout: 90000 });
+  const top = (await sum.boundingBox()).y;
+  must(top < 844, `summary starts ${Math.round(top)} px down, below the first screen`);
+  must(await phone.getByRole("button", { name: "Edit" }).isVisible(), "the form did not fold away");
+  must(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "page scrolls sideways");
+  const note = await axe(phone, "phone");
+  await phone.close();
+  return `summary at ${Math.round(top)} px; ${note}`;
+});
+
+await check("no errors in the browser console", async () => { must(!errors.length, errors.slice(0, 3).join(" | ")); });
+
+await browser.close();
+console.log(failed.length ? `failed: ${failed.join(", ")}` : "all checks passed");
+process.exit(failed.length ? 1 : 0);

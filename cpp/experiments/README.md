@@ -34,5 +34,6 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 26 | Portfolio construction, component risk and 10-day VaR | portfolio | cpp |
 | 27 | Streaming risk: incremental updates, drift, queues, pipeline latency | streaming | cpp |
 | 28 | Serving the app from a tenth of a CPU core | hosted-demo | py |
+| 29 | Does the redesign get a visitor to the answer, and explain it? | usability | js |
 
 Every experiment is its own executable, built into `build/experiments/`. Run one from the repo root and it rewrites its `results/` folder. `docs/research_questions.md` lists the question each one asks and the short answer.
