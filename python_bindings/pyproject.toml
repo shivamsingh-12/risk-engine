@@ -1,0 +1,45 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "qre-native"
+version = "1.0.0"
+description = "The qre C++ risk engine from Python: VaR and ES by nine methods, rolling backtests, Black-Scholes"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = ["numpy>=1.26"]
+classifiers = [
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Topic :: Office/Business :: Financial",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+]
+
+[project.urls]
+Source = "https://github.com/shivamsingh-12/risk-engine"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+wheel.packages = ["src/qre_native"]
+cmake.build-type = "Release"
+# the engine's headers live in ../cpp, outside this folder, so only wheels are published (no sdist)
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-*"
+skip = "*-musllinux_* *_i686"
+test-requires = ["pytest", "scipy"]
+before-test = "pip install {project}/python_reference"
+test-command = "pytest -q {project}/python_bindings/tests"
+
+[tool.cibuildwheel.linux]
+before-all = "yum install -y eigen3-devel || dnf install -y eigen3-devel || true"
+
+[tool.cibuildwheel.macos]
+before-all = "brew install eigen || true"
+environment = { MACOSX_DEPLOYMENT_TARGET = "13.3" }

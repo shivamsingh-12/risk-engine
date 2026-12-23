@@ -12,6 +12,7 @@ FetchContent_MakeAvailable(googletest)
 #one file per topic; every C++ module also has a Python counterpart in python_reference/tests
 add_executable(qre_tests
     test_black_scholes.cpp
+    test_options.cpp
     test_gbm_path.cpp
     test_var_es.cpp
     test_data_hardening.cpp
@@ -33,6 +34,7 @@ add_executable(qre_tests
     test_stress.cpp
     test_portfolio.cpp
     test_stream.cpp
+    test_service.cpp
 )
 find_package(Threads REQUIRED)
 target_link_libraries(qre_tests PRIVATE qre qre_warnings GTest::gtest_main Threads::Threads)
@@ -51,4 +53,8 @@ if(QRE_BUILD_APPS)
                    --port 0 --rate 5000 --duration 2
            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
   set_tests_properties(qre_stream_smoke PROPERTIES PASS_REGULAR_EXPRESSION "qre_stream: stopped")
+  #Phase 27: qre_serve starts, answers, drains on SIGTERM and exits 0 (tools/service_smoke.sh)
+  add_test(NAME qre_serve_smoke
+           COMMAND sh ${CMAKE_SOURCE_DIR}/../tools/service_smoke.sh $<TARGET_FILE:qre_serve>
+           WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
 endif()

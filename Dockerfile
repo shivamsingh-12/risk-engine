@@ -1,9 +1,10 @@
-# The public demo (Phase 23): qre_run, qre_stream and the web app in one image.
+# The public demo (Phase 23): qre_run, qre_stream and the web app in one image (the last stage, built by default).
+# The risk service (Phase 27) is its own stage: docker build --target service -t qre-serve .
 #   docker build -t qre-demo .
 #   docker run --rm -p 8000:10000 qre-demo        then open http://localhost:8000
 ARG BASE=python:3.13-slim-trixie
 
-# 1. Compile the two C++ programs. The compiler and headers stay behind in this stage.
+# 1. Compile the C++ programs. The compiler and headers stay behind in this stage.
 FROM ${BASE} AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends g++ cmake ninja-build libeigen3-dev \
@@ -13,7 +14,17 @@ COPY cpp cpp
 RUN cmake -G Ninja -B build -S cpp -DCMAKE_BUILD_TYPE=Release \
       -DQRE_BUILD_TESTS=OFF -DQRE_BUILD_EXPERIMENTS=OFF \
       -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc -s" \
- && cmake --build build --target qre_run qre_stream
+ && cmake --build build --target qre_run qre_stream qre_serve
+
+# The risk service alone: one static C++ program, no Python.
+FROM ${BASE} AS service
+COPY --from=build /src/build/apps/qre_serve /usr/local/bin/qre_serve
+USER 10001
+EXPOSE 8090
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s \
+  CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/healthz', timeout=4)"]
+STOPSIGNAL SIGTERM
+CMD ["qre_serve", "--host", "0.0.0.0", "--port", "8090"]
 
 # 2. The server: Python, two libraries, the two programs, the price file.
 FROM ${BASE} AS app

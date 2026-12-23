@@ -1,0 +1,9 @@
+# Phase 27: scrape qre_serve every 5 s (docker compose --profile observability up)
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+scrape_configs:
+  - job_name: qre_serve
+    static_configs:
+      - targets: ["service:8090"]
+rule_files: []

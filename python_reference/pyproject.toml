@@ -11,7 +11,8 @@ dependencies = ["numpy>=1.26", "scipy>=1.11"]
 
 [project.optional-dependencies]
 web = ["yfinance"]
-test = ["pytest>=8"]
+backend = ["psycopg[binary]>=3.2", "redis>=5"]   # Postgres and Redis for accounts and jobs (Phase 26)
+test = ["pytest>=8", "jsonschema>=4.20", "openapi-spec-validator>=0.7", "prometheus-client>=0.20"]   # the last three: test_service.py
 
 [project.scripts]
 qre-web = "qre.web.__main__:main"

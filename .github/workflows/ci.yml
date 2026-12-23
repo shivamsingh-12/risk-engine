@@ -69,6 +69,33 @@ jobs:
           python -m qre.engine.run --config configs/ci_smoke.conf --output runs/ci_py
           python -m qre.engine.compare runs/ci_cpp runs/ci_py
 
+  #Phase 26: accounts, jobs and queues against real Postgres and Redis (the other jobs use SQLite and memory)
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: qre, POSTGRES_PASSWORD: qre, POSTGRES_DB: qre }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U qre" --health-interval 2s --health-timeout 3s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      QRE_TEST_DATABASE_URL: postgresql://qre:qre@127.0.0.1:5432/qre
+      QRE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the Python package
+        run: pip install -e "python_reference[test,backend]"
+      - name: Backend tests
+        working-directory: python_reference
+        run: python -m pytest -q tests/test_backend.py tests/test_backend_http.py
+
   #The C++ tests again under AddressSanitizer and UndefinedBehaviorSanitizer
   sanitizers:
     runs-on: ubuntu-latest
@@ -90,7 +117,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build-asan --output-on-failure
 
-  #Phase 22: the lock-free queue and the streaming pipeline under ThreadSanitizer (data races)
+  #Phase 22: the lock-free queue and the streaming pipeline under ThreadSanitizer (data races); Phase 27: the HTTP
+  #server, the service and its cache under load
   thread-sanitizer:
     runs-on: ubuntu-latest
     steps:
@@ -110,12 +138,23 @@ jobs:
         run: cmake --build build-tsan --parallel
       #setarch -R turns off address randomization, which newer kernels set too high for ThreadSanitizer's memory map
       - name: Threaded tests
-        run: setarch "$(uname -m)" -R build-tsan/tests/qre_tests --gtest_filter='Queue*:StreamPipeline*:WebSocket*'
+        run: setarch "$(uname -m)" -R build-tsan/tests/qre_tests --gtest_filter='Queue*:StreamPipeline*:WebSocket*:Server*:Service*'
       - name: qre_stream under load
         run: |
           setarch "$(uname -m)" -R build-tsan/apps/qre_stream --data data/market_data/adjusted_close.csv \
             --holdings AAPL=100,JPM=50,XOM=80 --port 0 --rate 50000 --duration 5 2> tsan.log
           ! grep -q "ThreadSanitizer" tsan.log
+      - name: qre_serve under load
+        run: |
+          setarch "$(uname -m)" -R build-tsan/apps/qre_serve --port 8095 --threads 4 --no-access-log 2> serve.log &
+          pid=$!
+          sleep 2
+          echo '{"returns":[[0.01,0.02],[-0.02,0.01],[0.005,-0.01],[0.01,0.0],[-0.03,0.02]],"weights":[0.5,0.5]}' > body.json
+          build-tsan/apps/qre_load --port 8095 --path /v1/var --body body.json --connections 8 --duration 4 --vary-seed
+          build-tsan/apps/qre_load --port 8095 --path /v1/var --body body.json --connections 8 --duration 2 --idle 16
+          kill -TERM "$pid" && wait "$pid"
+          cat serve.log
+          ! grep -q "ThreadSanitizer" serve.log
 
   #Phase 23: build the demo image, run it under the free host's limits (0.1 CPU, 512 MB) and use it as a visitor would.
   #Render deploys a commit on main only when every job here has passed (render.yaml).
@@ -136,6 +175,16 @@ jobs:
       - name: Server log
         if: failure()
         run: docker compose logs
+      #Phase 27: the risk service image (docker build --target service), started and checked from outside
+      - name: Risk service image
+        run: |
+          docker build --target service -t qre-serve .
+          docker run -d --name qre-serve -p 8090:8090 --read-only --cap-drop ALL qre-serve
+          for i in $(seq 1 30); do curl -fsS http://localhost:8090/healthz && break; sleep 1; done
+          curl -fsS -H 'Content-Type: application/json' -d '{"returns":[[0.01],[-0.02],[0.005],[0.01]],"weights":[1]}' http://localhost:8090/v1/var
+          curl -fsS http://localhost:8090/metrics | grep -q qre_http_requests_total
+          docker stop qre-serve
+          docker logs qre-serve 2>&1 | tail -3 | grep -q "qre_serve: stopped"
 
   #Line coverage of the C++ headers by the C++ tests, and of the Python package by the Python tests.
   #The numbers go to the job summary; the HTML report is an artifact.

@@ -473,3 +473,28 @@ def test_status_suggests_known_tickers_with_names():
     listed = {t["symbol"]: t["name"] for t in app.status()["tickers"]}
     assert listed["SPY"].startswith("S&P 500") and "PARA" not in listed
     assert set(listed) == set(tickers.NAMES) - {"PARA"}
+
+
+# ---------------------------------------------------------------- Phase 25: options
+def test_options_on_bundled_data_without_vix(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "find_qre_run", lambda path=None: None)
+    app = server.App(str(tmp_path))
+    req = {"holdings": [{"ticker": "AAPL", "weight": 1}, {"ticker": "XOM", "weight": 1}], "value": 100000, "source": "bundled",
+           "options": [{"underlying": "AAPL", "kind": "put", "strike_pct": 95, "days": 30, "contracts": 2},
+                       {"underlying": "XOM", "kind": "call", "strike_pct": 105, "days": 60, "contracts": -1, "vol": 30}]}
+    out = app.options(req)
+    keys = [m["key"] for m in out["methods"]]
+    assert keys == ["delta_normal", "delta_gamma_cf", "hist_delta_gamma", "hist_full", "mc_full"]   # no VIX: no vol methods
+    assert out["recommended"] == "hist_full" and any("VIX" in n for n in out["notes"])
+    assert out["stock_value"] == pytest.approx(100000)
+    put, call = out["positions"][2], out["positions"][3]
+    assert put["delta_shares"] < 0 and put["vol_source"] == "EWMA" and call["vol"] == pytest.approx(0.30)
+    assert call["theta_day"] > 0 and call["vega_point"] < 0                      # a sold call earns time decay
+    assert len(out["payoff"]["pnl"]) == 3 and len(out["payoff"]["pnl"][1]) == len(out["payoff"]["moves"])
+    assert out["payoff"]["pnl"][1][out["payoff"]["moves"].index(0.0)] == pytest.approx(0.0, abs=1e-9)
+    for bad, msg in ((None, "at least one"), ([{"underlying": "MSFT", "kind": "put"}], "must be one of"),
+                     ([{"underlying": "AAPL", "kind": "swap"}], "call or put"), ([{"underlying": "AAPL", "kind": "put", "strike_pct": 300}], "50% to 200%"),
+                     ([{"underlying": "AAPL", "kind": "put", "contracts": 0}], "not 0"), ([{"underlying": "AAPL", "kind": "put", "vol": 500}], "1% to 300%"),
+                     ([{"underlying": "AAPL", "kind": "put", "days": "x"}], "must be numbers"), ([{"underlying": "AAPL", "kind": "put"}] * 9, "at most 8")):
+        with pytest.raises(data.DataError, match=msg):
+            app.options({**req, "options": bad})

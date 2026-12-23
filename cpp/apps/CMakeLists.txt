@@ -6,3 +6,9 @@ target_link_libraries(qre_run PRIVATE qre qre_warnings)
 find_package(Threads REQUIRED)
 add_executable(qre_stream qre_stream.cpp)
 target_link_libraries(qre_stream PRIVATE qre qre_warnings Threads::Threads)
+
+#Risk service over HTTP/JSON with Prometheus metrics (Phase 27), and its load generator
+add_executable(qre_serve qre_serve.cpp)
+target_link_libraries(qre_serve PRIVATE qre qre_warnings Threads::Threads)
+add_executable(qre_load qre_load.cpp)
+target_link_libraries(qre_load PRIVATE qre qre_warnings Threads::Threads)

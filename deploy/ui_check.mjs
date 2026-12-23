@@ -64,7 +64,7 @@ await check("explanations open and close", async () => {
 });
 
 await check("tabs switch and keep one panel visible", async () => {
-  for (const name of ["Risk detail", "Stress tests", "Improve", "Live", "Overview"]) {
+  for (const name of ["Risk detail", "Stress tests", "Options", "Improve", "Live", "Overview"]) {
     await page.getByRole("tab", { name }).click();
     must((await page.locator('[role="tabpanel"]:not([hidden])').count()) === 1, `${name}: not exactly one panel visible`);
     must(await page.getByRole("tab", { name, selected: true }).isVisible(), `${name}: not selected`);
@@ -73,7 +73,21 @@ await check("tabs switch and keep one panel visible", async () => {
   must(await page.getByRole("tab", { name: "Risk detail", selected: true }).isVisible(), "arrow keys do not move between tabs");
 });
 
+await check("options price and show every method", async () => {
+  await page.getByRole("tab", { name: "Options" }).click();
+  const panel = page.locator("#panel-options");
+  await panel.getByText("On a bad day, the worst 1 in 100, it could lose").waitFor({ timeout: 60000 });
+  await panel.getByRole("button", { name: "Sell covered calls" }).click();
+  await panel.getByRole("button", { name: "Analyze with options" }).click();
+  await panel.getByText("Short 1", { exact: false }).first().waitFor({ timeout: 60000 });
+  const rows = await panel.locator("tbody").nth(1).locator("tr").count();
+  must(rows === 3, `Simple mode should show 3 methods, shows ${rows}`);
+  await page.getByRole("tab", { name: "Overview" }).click();
+  return (await panel.getByText(/could lose about \$[\d,]+/).first().innerText()).match(/\$[\d,]+/)[0];
+});
+
 await check("Expert shows the model tables, and stays", async () => {
+  await page.getByRole("tab", { name: "Risk detail" }).click();
   must(!(await page.getByText("Next-day risk by model").isVisible()), "model table visible in Simple mode");
   await page.getByRole("button", { name: "Expert" }).click();
   await page.getByText("Next-day risk by model").waitFor();
@@ -97,6 +111,33 @@ await check("glossary opens and searches", async () => {
   must((await drawer.locator("dt").count()) >= 1, "no term found for 'shortfall'");
   await page.keyboard.press("Escape");
   await drawer.waitFor({ state: "detached" });
+});
+
+await check("an account saves a portfolio and runs a backtest job (Phase 26)", async () => {
+  const name = "ui" + Date.now().toString(36);
+  await page.locator("header").getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "No account? Create one" }).click();
+  await axe(page, "sign-up dialog");
+  await page.fill("#a-name", name); await page.fill("#a-pw", "ui check password 26");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("button", { name: name + " ▾" }).waitFor();
+  await page.getByRole("button", { name: "Save…" }).click();
+  await page.getByLabel("portfolio name").fill("UI check");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved.").waitFor();
+  await page.getByRole("tab", { name: "Risk detail" }).click();
+  await page.getByRole("button", { name: "Run backtest" }).click();
+  await page.getByText("Traffic light").waitFor({ timeout: 150000 });
+  await page.getByRole("button", { name: name + " ▾" }).click();
+  const drawer = page.getByRole("dialog", { name: "Your account" });
+  await drawer.getByRole("button", { name: "UI check", exact: true }).waitFor();
+  await drawer.getByText("done").waitFor();
+  await axe(page, "account drawer");
+  await drawer.getByRole("button", { name: "Delete account…" }).click();
+  await drawer.getByLabel(/Password, to delete/).fill("ui check password 26");
+  await drawer.getByRole("button", { name: "Delete for good" }).click();
+  await page.locator("header").getByRole("button", { name: "Sign in" }).waitFor();
+  await page.getByRole("tab", { name: "Overview" }).click();
 });
 
 await check("accessibility, desktop", async () => axe(page, "desktop"));

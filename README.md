@@ -34,6 +34,7 @@ The experiment write-ups (in `cpp/experiments/` and `python_reference/experiment
 | Hedging | deep hedging: a neural-network policy trained to minimize CVaR, with hand-written backpropagation |
 | Execution | Almgren-Chriss optimal liquidation and its efficient frontier |
 | Streaming | `qre_stream`: VaR updated on every price tick in O(N + T), a lock-free single-producer/single-consumer queue, an allocation-free latency histogram, and a WebSocket/HTTP server written from scratch over POSIX sockets |
+| Backend | optional accounts (scrypt, hashed session tokens), saved portfolios, and long runs as background jobs: a Postgres or SQLite record per job, a Redis queue, leases, retries and fencing; SQL migrations |
 | Tools | `qre_run`, a config-driven, multi-threaded daily risk report; `qre_stream`, live risk over WebSocket; a web app (local or hosted) for analyzing, stress-testing and optimizing any portfolio (shorts allowed), with a live stream panel |
 
 **Quick start**
@@ -54,6 +55,8 @@ Run these from the repo root. `configs/README.md` documents the run configuratio
 To see the app without installing anything but Docker, run the same image as the public demo (stored prices, no downloads):
 
     docker compose up --build                                 # then open http://localhost:8000
+
+Compose also starts Postgres and Redis for accounts and background jobs (Phase 26). Locally `qre-web` keeps them in SQLite (`runs/qre.db`) with an in-memory queue; `pip install -e "python_reference[backend]"` and `DATABASE_URL` / `REDIS_URL` switch it to Postgres and Redis.
 
 **Roadmap**
 
@@ -87,6 +90,8 @@ To see the app without installing anything but Docker, run the same image as the
 | 22 | Streaming risk engine: incremental VaR, lock-free queue, WebSocket server | 27: what each design choice buys in latency | Done |
 | 23 | Hosted demo: Docker image, deploy on every merge, limits for a public server | 28: what serving from a tenth of a CPU takes | Done |
 | 24 | User-friendly app: Simple / Expert, plain-English summary, tabs, explanations, phone layout | 29: does the redesign get a visitor to the answer | Done |
+| 25 | Options in the portfolio: Greeks, delta to full-repricing VaR, implied-volatility moves | 30: which VaR method can be trusted for a book with options | Done |
+| 26 | Backend: accounts, saved portfolios, background jobs on Postgres and Redis | 31: do jobs survive workers that crash | Done |
 
 Two changes from the original plan:
 - **Data layer.** I hadn't planned a data layer, but by Phase 7 it was clear it was needed before going further. Real prices have gaps, stale quotes, bad prints and splits, and every later result depends on catching them.
@@ -104,6 +109,8 @@ Two changes from the original plan:
 - **Portfolio construction:** over 20 years out of sample, minimum variance cut volatility by 23 to 53% against equal weights in every universe; mean-variance with historical average returns had the worst risk-adjusted results. In a 60/40 portfolio, stocks carry about 100% of the tail risk.
 - **10-day VaR:** √10 times an adaptive 1-day model was better calibrated than GARCH multi-day forecasts, which relaxed too quickly after calm periods.
 - **Streaming:** updating VaR incrementally costs 0.1 to 0.7 microseconds a tick for books of 10 to 1,000 assets, up to 717 times less than recomputing, and drifts less than 10⁻¹² from the exact value over 10 million ticks. The lock-free queue moved 27 to 53 times more messages a second than a mutex queue.
+- **Options:** over 5,026 days of SPY option books, repricing every option under past price moves still breached the 99% VaR on 6.7% of days for a short straddle and 49% for a long one. Moving implied volatility with the VIX in the same scenarios brought both to about 1.3 to 1.7%; delta-normal VaR forecast gains for short straddles and was breached on up to 57% of days.
+- **Background jobs:** 26 random kills of worker processes lost no job and gave none two results; interrupted jobs ran again about one lease later. Without fencing tokens, a worker that paused past its lease and woke up overwrote the newer result every time.
 - **Usability:** on a phone the answer moved from 1,343 px down the page to 413, the page became a fifth as long, and 30 of 31 technical terms gained an explanation where they appear (none had one before).
 - **Hosting:** on a tenth of a CPU core, a full eight-model analysis takes 275 seconds. Computing the examples when the image is built made them take 3 milliseconds, and refusing requests beyond a short queue kept the longest wait at 22 seconds under any load, against 85 and growing without a limit.
 - **Bugs found by experiments, now fixed with regression tests:**

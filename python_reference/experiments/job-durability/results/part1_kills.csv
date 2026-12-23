@@ -1,0 +1,3 @@
+chaos,jobs,done,lost,dead,kills,kills_mid_job,seconds,jobs_started_more_than_once,extra_starts,jobs_computed_more_than_once,results_accepted_more_than_once,stale_results_refused,stored_result_not_the_accepted_one
+False,200,200,0,0,0,0,50.7,0,0,0,0,0,0
+True,200,200,0,0,26,24,59.7,20,24,0,0,0,0

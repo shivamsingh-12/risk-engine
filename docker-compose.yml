@@ -1,8 +1,16 @@
 # docker compose up --build        then open http://localhost:8000
 # The limits are the free host's (Phase 23), so what is slow there is slow here too. Remove them for full speed.
+# Phase 26: Postgres keeps accounts, portfolios and jobs; Redis is the job queue. Without them the demo falls back to
+# SQLite in /tmp and an in-memory queue, which forget everything when the container restarts.
 services:
   demo:
     build: .
+    environment:
+      DATABASE_URL: postgresql://qre:qre@db:5432/qre
+      REDIS_URL: redis://queue:6379/0
+    depends_on:
+      db: { condition: service_healthy }
+      queue: { condition: service_healthy }
     ports: ["8000:10000"]
     cpus: 0.1
     mem_limit: 512m
@@ -11,3 +19,51 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: qre, POSTGRES_PASSWORD: qre, POSTGRES_DB: qre }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "qre"], interval: 2s, timeout: 3s, retries: 30 }
+    restart: unless-stopped
+  queue:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, timeout: 3s, retries: 30 }
+    restart: unless-stopped
+
+  # Phase 27: the risk service with Prometheus and Grafana. Not started by default:
+  #   docker compose --profile observability up --build
+  # then http://localhost:8090/openapi.json (service), http://localhost:9090 (Prometheus), http://localhost:3000 (Grafana)
+  service:
+    profiles: [observability]
+    build: { context: ., target: service }
+    ports: ["8090:8090"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.13.3
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2d"]
+    volumes: ["./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [service]
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:13.2.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"            # local only: no sign-in, read-only
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/qre-service.json
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+
+volumes:
+  pgdata:
+  redisdata:

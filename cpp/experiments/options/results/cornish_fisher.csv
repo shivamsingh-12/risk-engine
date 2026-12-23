@@ -1,0 +1,7 @@
+book,days,invalid_days,invalid_share
+covered_call,5026,0,0
+protective_put,5026,0,0
+long_straddle,5026,5026,1
+short_straddle,5026,0,0
+short_straddle_7d,5026,0,0
+hedged_short_straddle,5026,0,0

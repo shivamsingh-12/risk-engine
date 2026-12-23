@@ -38,8 +38,9 @@ def _f(x):
 
 
 def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=None, combination="equal",
-             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None):
-    """Returns a dict with next_day, backtest and forecast series, plus which engine ran."""
+             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None, nice=0):
+    """Returns a dict with next_day, backtest and forecast series, plus which engine ran. nice > 0 runs the C++
+    engine at a lower CPU priority (Phase 26 jobs, so interactive requests stay quick)."""
     models = list(models or ALL_MODELS)
     work = keep_dir or tempfile.mkdtemp(prefix="qre_web_")
     os.makedirs(work, exist_ok=True)
@@ -56,7 +57,9 @@ def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=N
             fh.write(text)
         exe = find_qre_run(qre_run)
         if exe:
-            proc = subprocess.run([exe, "--config", conf_path], capture_output=True, text=True, timeout=timeout)
+            lower = (lambda: os.nice(nice)) if nice and hasattr(os, "nice") else None
+            proc = subprocess.run([exe, "--config", conf_path], capture_output=True, text=True, timeout=timeout,
+                                  preexec_fn=lower)
             if proc.returncode != 0:
                 raise RuntimeError(proc.stderr.strip() or "qre_run failed")
             engine = "C++ (qre_run)"

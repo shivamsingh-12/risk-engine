@@ -20,6 +20,7 @@ Binds to 127.0.0.1 by default: this is a local tool. Analyses run one at a time 
 core). The public demo (Phase 23, qre.web.demo) serves the same routes with limits, and adds GET /stream/<token>, a
 WebSocket passed through to that visitor's qre_stream. GET /healthz answers {"ok": true} in both.
 """
+import contextlib
 import json
 import math
 import mimetypes
@@ -28,12 +29,15 @@ import signal
 import threading
 import datetime as dt
 import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
 from qre.web import analytics, data, runner, tickers
+from qre.web import backend as backend_mod
 from qre.web import optimize as optimize_app
+from qre.web import options_app
 from qre.web import streaming
 from qre.web import stress as stress_app
 
@@ -66,6 +70,7 @@ def _clean_json(x):
 class App:
     public = False                 # True for the internet-facing demo: hides internal errors, logs requests
     engine_timeout = None
+    backend = None                 # Phase 26: accounts and jobs (qre.web.backend), set by serve()
 
     def __init__(self, cache_dir, fetchers=None, qre_run=None, quotes=None, clock=None, qre_stream=None):
         self.cache = data.PriceCache(cache_dir) if cache_dir else None      # the demo brings its own
@@ -91,7 +96,7 @@ class App:
         known = [t for t in tickers.NAMES if t != "PARA"]           # suggestions; Yahoo takes any other ticker
         return {"engine": "C++ (qre_run)" if exe else "Python reference", "qre_run": exe, "yfinance": yf,
                 "default_models": "all" if exe else "fast", "stream": self._stream_status(),
-                "tickers": tickers.listing(sorted(known))}
+                "tickers": tickers.listing(sorted(known)), "accounts": self.backend.status() if self.backend else None}
 
     def _stream_status(self):
         return self.streams.status()
@@ -104,6 +109,8 @@ class App:
 
     def close(self):
         self.streams.stop()
+        if self.backend:
+            self.backend.close()
 
     def admit(self, path, headers, peer):          # the demo limits requests here
         pass
@@ -135,7 +142,7 @@ class App:
             raise data.DataError("portfolio value must be positive")
         return value
 
-    def analyze(self, req):
+    def analyze(self, req, timeout=None, nice=0):
         tickers, weights = self._holdings(req)
         years = int(req.get("years", 3))
         if not 2 <= years <= 15:
@@ -185,9 +192,10 @@ class App:
         if live_info is not None:
             live_info["provisional"] = bool(live_info["market_open"] and dates[-1] == now.date().isoformat())
         t1 = time.perf_counter()
-        with self.lock:
+        # interactive runs take turns (the engine uses every core); a job runs beside them at a lower priority
+        with (contextlib.nullcontext() if nice else self.lock):
             risk = runner.run_risk(dates, tickers, prices, weights, conf, MODEL_SETS[mset], combination,
-                                   qre_run=self.qre_run, timeout=self.engine_timeout)
+                                   qre_run=self.qre_run, timeout=timeout or self.engine_timeout, nice=nice)
         t2 = time.perf_counter()
         stats = analytics.analyze(dates, tickers, prices, weights)
         t3 = time.perf_counter()
@@ -260,6 +268,47 @@ class App:
             raise data.DataError("rate and speed must be numbers") from None
         return _clean_json(self.streams.start(dates, tickers, prices, weights, value, mode, rate, speed))
 
+    def options(self, req):
+        """Phase 25: the holdings as shares, plus options on them (qre.web.options_app)."""
+        tickers, weights = self._holdings(req)
+        value = self._value(req)
+        try:
+            rows = options_app.parse_options(req.get("options"), tickers)
+            confidence = float(req.get("confidence", 0.99))
+        except (TypeError, ValueError) as e:
+            raise data.DataError(str(e)) from None
+        if confidence not in (0.95, 0.975, 0.99):
+            raise data.DataError("confidence must be 0.95, 0.975 or 0.99")
+        years = int(req.get("years", 3))
+        if not 2 <= years <= 15:
+            raise data.DataError("history must be between 2 and 15 years")
+        source = req.get("source", "yahoo")
+        if source not in self.fetchers:
+            raise data.DataError(f"unknown data source '{source}'")
+        today = data.bundled_last_date() if source == "bundled" else self.clock().date()
+        start, end = data.date_range(years, today)
+        t0 = time.perf_counter()
+        dates, ticks, prices, cached = self.cache.get(source, tickers, start, end, self.fetchers[source])
+        if list(ticks) != tickers:
+            raise data.DataError("data source returned different tickers than requested")
+        dates, prices, notes = data.prepare(dates, tickers, prices, min_rows=options_app.WINDOW + 2)
+        vix = None
+        try:                                    # the volatility factor, where the source has the VIX
+            vd, _, vp, _ = self.cache.get(source, ["^VIX"], start, end, self.fetchers[source])
+            by_date = {d: float(x) for d, x in zip(vd, np.asarray(vp, float)[:, 0])}
+            vix = np.array([by_date.get(d, np.nan) for d in dates])
+        except (data.DataError, KeyError, ValueError, IndexError):
+            vix = None
+        try:
+            out = options_app.run_options(dates, tickers, prices, weights, value, rows, vix)
+        except ValueError as e:
+            raise data.DataError(str(e)) from None
+        out["notes"] = notes + out["notes"]
+        out["data"] = {"start": dates[0], "end": dates[-1], "cached": cached}
+        out["timing_s"] = time.perf_counter() - t0
+        out["input"] = {"tickers": tickers, "weights": weights, "value": value, "source": source}
+        return _clean_json(out)
+
     def stress(self, req):
         tickers, weights = self._holdings(req)
         value = self._value(req)
@@ -322,7 +371,7 @@ def make_handler(app):
     # locally the page talks to qre_stream directly on its own localhost port; the demo's stream is same-origin
     headers = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
                "Content-Security-Policy": CSP.format(ws="" if app.public else " ws://127.0.0.1:*")}
-    routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize,
+    routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize, "/api/options": app.options,
               "/api/stream/start": app.stream_start, "/api/stream/stop": app.stream_stop}
 
     class Handler(BaseHTTPRequestHandler):
@@ -367,6 +416,8 @@ def make_handler(app):
         def do_POST(self):
             self._logged(self._post)
 
+        do_DELETE = do_POST
+
         def _get(self, path):
             if path == "/healthz":
                 return self._send(200, {"ok": True, "version": getattr(app, "version", "local")})
@@ -374,6 +425,8 @@ def make_handler(app):
                 return self._send(200, app.status())
             if path == "/api/examples":
                 return self._send(200, app.examples())
+            if backend_mod.is_backend_path(path):
+                return self._backend(path, {})
             if app.public and path.startswith("/stream/"):
                 return self._stream(path[len("/stream/"):])
             name = "index.html" if path in ("/", "") else path.lstrip("/")
@@ -403,8 +456,36 @@ def make_handler(app):
             finally:
                 app.streams.stop(token)
 
+        def _backend(self, path, req):
+            """Phase 26: the cookie-authenticated endpoints, with protection against cross-site requests."""
+            if app.backend is None:
+                return self._send(404, {"error": "accounts are not enabled on this server"})
+            if self.command != "GET":
+                from qre.web import demo
+                if not (self.headers.get("Content-Type") or "").startswith("application/json") or not demo.same_origin(self.headers):
+                    return self._send(403, {"error": "cross-site requests are not allowed"})
+            jar = SimpleCookie()
+            try:
+                jar.load(self.headers.get("Cookie") or "")
+            except Exception:
+                pass
+            token = jar[backend_mod.COOKIE].value if backend_mod.COOKIE in jar else None
+            try:
+                code, body, cookie = backend_mod.handle(app.backend, self.command, path, req, token, self._client())
+            except (backend_mod.acc.AccountError, backend_mod.jb.JobError, data.DataError) as e:
+                return self._send(400, {"error": str(e)})
+            extra = None
+            if cookie is not None:
+                attrs = "; Path=/; HttpOnly; SameSite=Lax" + ("; Secure" if app.public else "")
+                extra = {"Set-Cookie": f"{backend_mod.COOKIE}={cookie}{attrs}; Max-Age={backend_mod.acc.SESSION_DAYS * 86400 if cookie else 0}"}
+            return self._send(code, body, extra=extra)
+
+        def _client(self):
+            forwarded = self.headers.get("X-Forwarded-For") if app.public else None
+            return (forwarded or self.client_address[0]).split(",")[0].strip()[:64]
+
         def _post(self, path):
-            if path not in routes:
+            if path not in routes and not backend_mod.is_backend_path(path):
                 return self._send(404, {"error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -416,6 +497,10 @@ def make_handler(app):
                 req = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(req, dict):
                     raise data.DataError("request must be a JSON object")
+                if backend_mod.is_backend_path(path):
+                    return self._backend(path, req)
+                if self.command != "POST":
+                    return self._send(405, {"error": "method not allowed"})
                 return self._send(200, routes[path](req))
             except (data.DataError, json.JSONDecodeError) as e:
                 return self._send(400, {"error": str(e)})
@@ -457,13 +542,19 @@ class Server(ThreadingHTTPServer):
         pass                                       # a dropped connection is not news
 
 
-def serve(host="127.0.0.1", port=8000, cache_dir=None, qre_run=None, open_browser=False, qre_stream=None, demo=False):
+def serve(host="127.0.0.1", port=8000, cache_dir=None, qre_run=None, open_browser=False, qre_stream=None, demo=False,
+          accounts=True):
     if demo:
         from qre.web.demo import DemoApp
         app = DemoApp(os.environ.get("QRE_BAKED"), qre_run, qre_stream, version=os.environ.get("RENDER_GIT_COMMIT"))
     else:
         cache_dir = cache_dir or os.path.join(data.REPO_ROOT, "runs", "cache")
         app = App(cache_dir, qre_run=qre_run, qre_stream=qre_stream)
+    if accounts:
+        try:                                       # the app works without accounts; say why they are off
+            app.backend = backend_mod.Backend.from_env(app, demo=demo)
+        except Exception as e:
+            print(f"accounts and jobs are off: {type(e).__name__}: {e}", flush=True)
     httpd = Server((host, port), make_handler(app))
     url = f"http://{host}:{httpd.server_address[1]}/"
     st = app.status()
