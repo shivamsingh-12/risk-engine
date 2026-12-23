@@ -94,6 +94,7 @@ Compose also starts Postgres and Redis for accounts and background jobs (Phase 2
 | 26 | Backend: accounts, saved portfolios, background jobs on Postgres and Redis | 31: do jobs survive workers that crash | Done |
 | 27 | Risk service: C++ HTTP/JSON API, OpenAPI, Prometheus metrics and tracing, load testing, Python package | 32: where the service spends its time under load | In progress |
 | 28 | Guided flow: pick a portfolio, two questions, then the results told one card at a time | 33: does a story show less at once without leaving anything out | Done |
+| 29 | One-sentence pitch: landing with a live example, one-click example, three detail levels, remembered settings, dark mode | 34: can a first-time visitor see their first number in under a minute | Done |
 
 Two changes from the original plan:
 - **Data layer.** I hadn't planned a data layer, but by Phase 7 it was clear it was needed before going further. Real prices have gaps, stale quotes, bad prints and splits, and every later result depends on catching them.
@@ -113,6 +114,7 @@ Two changes from the original plan:
 - **Streaming:** updating VaR incrementally costs 0.1 to 0.7 microseconds a tick for books of 10 to 1,000 assets, up to 717 times less than recomputing, and drifts less than 10⁻¹² from the exact value over 10 million ticks. The lock-free queue moved 27 to 53 times more messages a second than a mutex queue.
 - **Options:** over 5,026 days of SPY option books, repricing every option under past price moves still breached the 99% VaR on 6.7% of days for a short straddle and 49% for a long one. Moving implied volatility with the VIX in the same scenarios brought both to about 1.3 to 1.7%; delta-normal VaR forecast gains for short straddles and was breached on up to 57% of days.
 - **Background jobs:** 26 random kills of worker processes lost no job and gave none two results; interrupted jobs ran again about one lease later. Without fencing tokens, a worker that paused past its lease and woke up overwrote the newer result every time.
+- **The pitch, tested:** "see how much your investments could lose on a bad day, and why, in under a minute" failed our own test at first (71 to 92 seconds for a first-time visitor). After a one-click example, a single screen for your own holdings and shorter copy, the main route takes 26 seconds and typing in five holdings 58.
 - **Guided flow:** a story card shows a quarter of the words and numbers of the full page's first screen on a laptop, every card fits one screen on a laptop or phone, and every figure of the summary is still told. Presets reach their first card in under 0.1 s on a tenth of a CPU core.
 - **Usability:** on a phone the answer moved from 1,343 px down the page to 413, the page became a fifth as long, and 30 of 31 technical terms gained an explanation where they appear (none had one before).
 - **Hosting:** on a tenth of a CPU core, a full eight-model analysis takes 275 seconds. Computing the examples when the image is built made them take 3 milliseconds, and refusing requests beyond a short queue kept the longest wait at 22 seconds under any load, against 85 and growing without a limit.

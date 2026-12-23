@@ -381,3 +381,22 @@ def test_any_amount_shares_the_baked_example_and_is_scaled(prices, tmp_path, mon
     assert small["input"]["value"] == 2500 and base["input"]["value"] == 100000
     assert small["risk"] == base["risk"] and small["analytics"] == base["analytics"]
     assert small["latest"]["pnl"] == pytest.approx(base["latest"]["pnl"] * 0.025)
+
+
+def test_stored_answers_do_not_use_up_the_rate_limit(prices, tmp_path, monkeypatch, python_engine):
+    """Phase 29: the limit protects the CPU, so a request answered from stored results gives its token back."""
+    monkeypatch.setattr(demo, "EXAMPLES", demo.EXAMPLES[2:3])
+    monkeypatch.setattr(server, "MODEL_SETS", {**server.MODEL_SETS, "all": server.MODEL_SETS["fast"]})
+    demo.DemoApp(prices=prices).bake(str(tmp_path))
+    app = demo.DemoApp(str(tmp_path), prices=prices)
+    app.requests = demo.RateLimiter(3, 3600.0)
+    req = {"holdings": app.examples()[0]["holdings"]}
+    for _ in range(10):                                         # far more than the burst of 3: all stored, all fine
+        app.admit("/api/analyze", {}, "1.2.3.4")
+        app.analyze(req)
+    for years in (2, 4, 5):                                     # computed answers (each one new) still count
+        app.admit("/api/analyze", {}, "1.2.3.4")
+        app.analyze({**req, "years": years, "models": "fast"})
+    with pytest.raises(demo.Rejected) as e:
+        app.admit("/api/analyze", {}, "1.2.3.4")
+    assert e.value.code == 429

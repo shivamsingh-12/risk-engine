@@ -1,0 +1,6 @@
+path,clicks,keystrokes,words_read,server_wait_s,reading_s,acting_s,estimated_total_s,under_a_minute
+an example (one button),1,0,93,0.04,23.4,2.6,26.0,true
+"choosing a sample, then the two questions",3,0,208,0.04,52.4,7.7,60.1,false
+"own 3 holdings by name (AAPL, KO, XOM), $25,000",3,22,112,0.03,28.2,19.2,47.5,true
+"own 5 holdings by name (MSFT, JNJ, WMT, JPM, PG), $40,000",3,48,112,0.03,28.2,29.2,57.5,true
+return visit,1,0,19,0.03,4.8,2.6,7.4,true

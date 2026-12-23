@@ -4,12 +4,20 @@
   --s1: #2557d6; --s2: #d97706; --s3: #0f9d8a; --s4: #9333ea;
   --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
 }
+/* dark: the device's choice, unless the visitor picked one in Settings (Phase 29) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f1115; --panel: #171a21; --ink: #e8eaee; --muted: #9aa3b2; --line: #2a2f3a; --soft: #1f232c;
     --accent: #6d93ff; --accent-ink: #0b0d12; --good: #3ccf7f; --warn: #f0b44c; --bad: #ff6b6b;
     --s1: #6d93ff; --s2: #f0a43a; --s3: #36cfb7; --s4: #c08bff; --shadow: none;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115; --panel: #171a21; --ink: #e8eaee; --muted: #9aa3b2; --line: #2a2f3a; --soft: #1f232c;
+    --accent: #6d93ff; --accent-ink: #0b0d12; --good: #3ccf7f; --warn: #f0b44c; --bad: #ff6b6b;
+    --s1: #6d93ff; --s2: #f0a43a; --s3: #36cfb7; --s4: #c08bff; --shadow: none;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -274,11 +282,77 @@ svg.hist text.cutlabel { fill: var(--bad); font-weight: 600; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes growx { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .preset, .cardwrap, svg.hist rect, .hbar .track i { animation: none; }
-  .gauge .track i, .dots .dot.on, .preset { transition: none; }
+  :root:not([data-motion="full"]) .preset, :root:not([data-motion="full"]) .cardwrap, :root:not([data-motion="full"]) svg.hist rect,
+  :root:not([data-motion="full"]) .hbar .track i, :root:not([data-motion="full"]) .pcard { animation: none; }
+  :root:not([data-motion="full"]) .gauge .track i, :root:not([data-motion="full"]) .dots .dot.on, :root:not([data-motion="full"]) .preset { transition: none; }
 }
+:root[data-motion="reduce"] .preset, :root[data-motion="reduce"] .cardwrap, :root[data-motion="reduce"] svg.hist rect,
+:root[data-motion="reduce"] .hbar .track i, :root[data-motion="reduce"] .pcard { animation: none; }
+:root[data-motion="reduce"] .gauge .track i, :root[data-motion="reduce"] .dots .dot.on, :root[data-motion="reduce"] .preset { transition: none; }
 @media (max-width: 640px) {
   .flow h2 { font-size: 23px; } .card { padding: 16px; min-height: 0; } .big span { font-size: 34px; }
   .hbar { grid-template-columns: minmax(80px, 34%) 1fr 76px; font-size: 12.5px; }
   .storybar .link { order: 3; }
 }
+
+
+/* Phase 29: the landing, settings and detail levels */
+.hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: center; margin: 8px 0 22px; }
+.flow h2.pitch { font-size: 34px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -.025em; }
+.herobtns { display: flex; flex-wrap: wrap; gap: 10px; }
+.herobtns .run { width: auto; margin: 0; padding: 11px 18px; }
+.herobtns .secondary { padding: 11px 18px; }
+.preview { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pcard { width: 100%; max-width: 320px; min-height: 170px; display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 16px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(16, 24, 40, .10); animation: cardin .4s ease both; }
+.pcard.skeleton { background: linear-gradient(90deg, var(--soft), var(--panel), var(--soft)); }
+.pcard .pt { font-size: 17px; }
+.pcard .pn { font-size: 36px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pcard .pp { color: var(--muted); font-size: 13.5px; }
+.pcard .pbars { display: grid; gap: 6px; margin: 6px 0; }
+.pcard .pbars i { display: block; height: 12px; border-radius: 6px; background: var(--bad); }
+.pcard .pbars i.w { background: var(--s1); }
+.pdots { display: flex; gap: 6px; }
+.pdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.pdots i.on { background: var(--accent); }
+.resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; margin: 0 0 18px;
+  border-radius: 12px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.resume .run { width: auto; margin: 0; padding: 8px 14px; }
+.how3 { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.how3 li { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--soft); font-size: 13.5px; color: var(--muted); }
+.how3 li b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 13px; }
+.how3 li strong { display: block; color: var(--ink); font-size: 14px; }
+.benefits { list-style: none; padding: 0; margin: 0 0 26px; display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+.benefits strong { color: var(--ink); }
+.pickhead { scroll-margin-top: 80px; margin-top: 8px; }
+.pickhead h2 { font-size: 22px; margin: 2px 0 12px; }
+.card .how { font-size: 14px; line-height: 1.55; color: var(--muted); background: var(--soft); border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; }
+.card .howlabel { display: block; font-weight: 650; color: var(--ink); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.card .tech { font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); margin: 8px 0 0; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: none; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; padding: 7px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.drawer.settings .choices { gap: 8px; }
+@media (max-width: 760px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .flow h2.pitch { font-size: 26px; }
+  .how3 { grid-template-columns: minmax(0, 1fr); }
+  .preview { display: none; }
+}
+
+/* Phase 29: the header holds more buttons; on narrow screens it wraps instead of pushing the page sideways */
+header { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  header { padding: 10px 14px; gap: 8px; }
+  header .sub { display: none; }
+}
+.hright { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 760px) { .hright { margin-left: 0; width: 100%; justify-content: flex-start; } }
+.twoq.compact { margin-top: 6px; }
+.twoq.compact .q { font-size: 15px; margin: 16px 0 6px; }
+.storyplan { font-size: 12.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+.storyplan:hover, .storyplan:focus-visible { color: var(--accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.planedit { background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; padding: 4px 16px 14px; margin-bottom: 14px; }
+.herotext > .link { margin-top: 10px; font-size: 13.5px; }

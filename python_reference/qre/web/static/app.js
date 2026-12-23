@@ -1162,27 +1162,133 @@ function FullAnalysisJob({ r, shownJob, onResult }) {
   </div>`;
 }
 
+// ------------------------------------------------------------------ Phase 29: settings, remembered
+// One place for what a visitor chooses once and keeps: how much detail, their usual amount and caution, light or
+// dark, motion. Stored in this browser only (localStorage), never sent anywhere.
+const DETAIL = {
+  gist: { label: "Just the gist", line: "The few things that matter most, in plain words." },
+  more: { label: "Show me more", line: "The whole story, with how each number was worked out." },
+  all: { label: "Everything", line: "Adds the models, tests and figures behind each number, and the expert view." },
+};
+const DEFAULT_SETTINGS = { detail: "more", value: 100000, caution: "cautious", theme: "system", motion: "system" };
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(store.get("qre-settings") || "{}") || {}; } catch (e) { s = {}; }
+  if (!s.detail && store.get("qre-mode") === "expert") s.detail = "all";      // Phase 24's switch, carried over
+  const out = { ...DEFAULT_SETTINGS, ...s };
+  if (!DETAIL[out.detail]) out.detail = "more";
+  if (!CAUTION[out.caution]) out.caution = "cautious";
+  if (!(Number(out.value) > 0)) out.value = 100000;
+  return out;
+}
+function applyLook(s) {
+  const root = document.documentElement;
+  if (s.theme === "light" || s.theme === "dark") root.dataset.theme = s.theme; else delete root.dataset.theme;
+  if (s.motion === "reduce" || s.motion === "full") root.dataset.motion = s.motion; else delete root.dataset.motion;
+}
+function loadLast() {
+  try { const l = JSON.parse(store.get("qre-last") || "null"); return l && l.pick && Array.isArray(l.pick.holdings) ? l : null; } catch (e) { return null; }
+}
+
+function Segmented({ label, value, options, onChange, id }) {
+  return html`<div class="seg" role="radiogroup" aria-label=${label} id=${id}>
+    ${options.map(([k, n]) => html`<button key=${k} type="button" role="radio" aria-checked=${value === k} class=${value === k ? "on" : ""} onClick=${() => onChange(k)}>${n}</button>`)}
+  </div>`;
+}
+
+function SettingsDrawer({ settings, setSettings, onClose, onForget }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) ref.current.focus();
+    const key = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  const set = (k, v) => setSettings({ ...settings, [k]: v });
+  return html`<div class="scrim" onMouseDown=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <aside ref=${ref} class="drawer settings" role="dialog" aria-modal="true" aria-label="Settings" tabIndex="-1">
+      <div class="drawer-head"><h3>Settings</h3><button type="button" class="icon" aria-label="Close settings" onClick=${onClose}>✕</button></div>
+      <div class="subhead">How much detail</div>
+      <div class="choices">${Object.entries(DETAIL).map(([k, d]) => html`<button type="button" role="radio" aria-checked=${settings.detail === k} key=${k}
+        class=${"choice" + (settings.detail === k ? " on" : "")} onClick=${() => set("detail", k)}><b>${d.label}</b><span>${d.line}</span></button>`)}</div>
+      <div class="subhead" style=${{ marginTop: "16px" }}>Usual amount</div>
+      <div class="valuerow"><span class="dollar">$</span><input aria-label="usual amount" type="number" min="1" step="any" value=${settings.value}
+        onInput=${(e) => set("value", e.target.value)} /></div>
+      <div class="subhead" style=${{ marginTop: "16px" }}>How cautious</div>
+      <${Segmented} label="How cautious" value=${settings.caution} options=${Object.entries(CAUTION).map(([k, c]) => [k, c.label])} onChange=${(v) => set("caution", v)} />
+      <div class="subhead" style=${{ marginTop: "16px" }}>Appearance</div>
+      <${Segmented} label="Appearance" value=${settings.theme} options=${[["system", "Like my device"], ["light", "Light"], ["dark", "Dark"]]} onChange=${(v) => set("theme", v)} />
+      <div class="subhead" style=${{ marginTop: "16px" }}>Motion</div>
+      <${Segmented} label="Motion" value=${settings.motion} options=${[["system", "Like my device"], ["full", "Animate"], ["reduce", "Keep still"]]} onChange=${(v) => set("motion", v)} />
+      <p class="caption" style=${{ marginTop: "18px" }}>Kept in this browser only. Nothing here is sent to the server.</p>
+      <button type="button" class="link" onClick=${onForget}>Forget my settings and last portfolio</button>
+    </aside></div>`;
+}
+
+// The landing preview: a real preset's results (the demo's first example, already computed), one idea at a time
+function samplePreview(name, r, stress) {
+  const v = r.input.value;
+  const head = r.risk.next_day.find((x) => x.model === "combined" && Math.abs(x.confidence - 0.99) < 1e-9);
+  const scen = stress && stress.scenarios ? stress.scenarios.filter((x) => x.available && x.total_return != null) : [];
+  const worst = scen.length ? scen.reduce((a, b) => (b.total_return < a.total_return ? b : a)) : null;
+  const a = r.analytics.assets;
+  const top = a.length > 1 ? a.reduce((x, y) => (y.risk_contribution - y.weight > x.risk_contribution - x.weight ? y : x)) : null;
+  const out = [];
+  if (head) out.push({ t: "Your bad day", n: head.var * v, p: "lost on no more than 1 trading day in 100" });
+  if (worst) out.push({ t: `If the ${worst.name} happened again`, n: -worst.total_return * v, p: "held through it, on today's holdings" });
+  if (top) out.push({ t: "Where the risk comes from", bars: [top.risk_contribution, top.weight],
+    p: `${top.ticker} is ${pct(top.weight, 0)} of the money but ${pct(top.risk_contribution, 0)} of the swings` });
+  return { name, value: v, cards: out };
+}
+function Preview({ sample }) {
+  const [i, setI] = useState(0);
+  const cards = sample ? sample.cards : [];
+  useEffect(() => {
+    if (reduceMotion() || cards.length < 2) return undefined;
+    const t = setInterval(() => setI((k) => (k + 1) % cards.length), 3400);
+    return () => clearInterval(t);
+  }, [cards.length]);
+  const c = cards[i % Math.max(1, cards.length)];
+  const n = useCountUp(c && c.n != null ? c.n : null, 800);
+  if (!c) return html`<div class="preview" aria-hidden="true"><div class="pcard skeleton"></div></div>`;
+  return html`<div class="preview" aria-hidden="true">
+    <div class="pcard" key=${i}>
+      <span class="eyebrow">Example · ${sample.name} · ${money(sample.value)}</span>
+      <b class="pt">${c.t}</b>
+      ${c.n != null ? html`<span class="pn neg">${money(n)}</span>`
+        : html`<span class="pbars"><i style=${{ width: `${100 * c.bars[0]}%` }}></i><i class="w" style=${{ width: `${100 * c.bars[1]}%` }}></i></span>`}
+      <span class="pp">${c.p}</span>
+    </div>
+    <div class="pdots">${cards.map((_, k) => html`<i key=${k} class=${k === i % cards.length ? "on" : ""}></i>`)}</div>
+  </div>`;
+}
+
 // ------------------------------------------------------------------ Phase 28: the guided flow
 // Opening the site asks for a portfolio (a preset or your own), then two settings, then tells the results as a story,
 // one idea per card, before the full dashboard. Each card has one number, one picture and a plain paragraph; its terms
 // are explained on the card ("What does this mean?"), not in a glossary.
 const PRESET_NOTES = {
-  "Six large stocks": "Apple, Caterpillar, Johnson & Johnson, JPMorgan, Procter & Gamble and Exxon: one from each corner of the market.",
-  "Bundled six stocks (offline)": "Apple, Caterpillar, Johnson & Johnson, JPMorgan, Procter & Gamble and Exxon, from prices that ship with the app.",
-  "Big tech": "The six largest technology companies, equal amounts in each.",
-  "60/40 stocks and bonds": "The classic balanced fund: 60% in the S&P 500, 40% in US government bonds.",
-  "Multi-asset": "Stocks around the world, bonds, gold and property, like a diversified fund.",
-  "Long stocks, short financials": "Mostly the S&P 500 and long bonds, with a bet against banks as a hedge.",
-  "Defensive consumer": "Household staples: Procter & Gamble, Coca-Cola, PepsiCo, Walmart, Johnson & Johnson.",
-  "All-in on one stock": "Everything in Tesla, to see what concentration does to risk.",
+  "Six large stocks": "One big company from each corner of the market.",
+  "Bundled six stocks (offline)": "One big company from each corner of the market (offline).",
+  "Big tech": "The six largest tech companies.",
+  "60/40 stocks and bonds": "The classic balanced fund.",
+  "Multi-asset": "Stocks worldwide, bonds, gold and property.",
+  "Long stocks, short financials": "Stocks and bonds, with a bet against banks.",
+  "Defensive consumer": "Everyday brands people buy in any economy.",
+  "All-in on one stock": "Everything in Tesla.",
 };
 const CAUTION = {
-  normal: { label: "Normal", line: "Plan for a bad day that comes about once a month (1 trading day in 20).", c: 0.95, es: false },
-  cautious: { label: "Cautious", line: "Plan for a very bad day that comes about twice a year (1 trading day in 100).", c: 0.99, es: false },
-  very: { label: "Very cautious", line: "Plan for the average of those very bad days, which is worse still.", c: 0.99, es: true },
+  normal: { label: "Normal", line: "A bad day: about 1 trading day in 20.", c: 0.95, es: false },
+  cautious: { label: "Cautious", line: "A very bad day: about 1 in 100.", c: 0.99, es: false },
+  very: { label: "Very cautious", line: "The average of those very bad days.", c: 0.99, es: true },
 };
 const FLOW_CONFIDENCE = [0.99, 0.975, 0.95];    // the demo stores its examples for exactly these levels
-const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+//the visitor's own choice (Settings) wins over the device's
+const reduceMotion = () => {
+  const m = document.documentElement.dataset.motion;
+  if (m === "reduce" || m === "full") return m === "reduce";
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+};
 
 function useCountUp(target, ms = 900) {
   const [v, setV] = useState(reduceMotion() ? target : 0);
@@ -1255,23 +1361,61 @@ function Bars({ rows, value, unit = "money" }) {
 }
 
 // ---- step 1: the portfolio
-function Welcome({ examples, status, onPick, savedPortfolios }) {
+function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios, sample, last, onResume, plan, setPlan }) {
   const [own, setOwn] = useState(false);
   const [rows, setRows] = useState([{ ticker: "", weight: "" }, { ticker: "", weight: "" }]);
   const options = (status && status.tickers) || [];
   const demo = status && status.demo;
-  const set = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  //filling the last row adds an empty one, so nobody has to press "Add"
+  const set = (i, k, v) => setRows((rs) => {
+    const next = rs.map((r, j) => (j === i ? { ...r, [k]: v } : r));
+    return k === "ticker" && v && i === rs.length - 1 && rs.length < 20 ? [...next, { ticker: "", weight: "" }] : next;
+  });
   const filled = rows.filter((r) => r.ticker.trim());
   const go = (e) => {
     e.preventDefault();
-    if (!filled.length) return;
-    onPick({ name: "Your portfolio", source: demo ? "stored" : "yahoo",
+    if (!filled.length || !(Number(plan.value) > 0)) return;
+    //the two questions are on this screen, so this goes straight to the story
+    onTell({ name: "Your portfolio", source: demo ? "stored" : "yahoo",
       holdings: filled.map((r) => ({ ticker: r.ticker.trim().toUpperCase(), weight: r.weight === "" ? 1 : parseFloat(r.weight) || 0 })) });
   };
+  //Enter in a ticker box takes the suggestion (TickerInput) and moves to the next box; it never submits the form
+  const onKey = (e) => {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    e.preventDefault();
+    const m = /^o(\d+)$/.exec(e.target.id || "");
+    if (m) setTimeout(() => { const n = document.getElementById("o" + (Number(m[1]) + 1)); if (n) n.focus(); }, 0);
+  };
+  useEffect(() => { if (own) setTimeout(() => { const f = document.getElementById("o0"); if (f) f.focus({ preventScroll: true }); }, 50); }, [own]);
+  const pickRef = useRef(null);
+  const toPicks = (ownToo) => { if (ownToo) setOwn(true); setTimeout(() => pickRef.current && pickRef.current.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }), 0); };
   return html`<section class="flow" aria-labelledby="w-h">
-    <p class="eyebrow">Step 1 of 3</p>
-    <h2 id="w-h">How much could a portfolio lose, and why?</h2>
-    <p class="lede">Pick a ready-made portfolio, or enter what you hold. Then we'll walk you through its risk, one idea at a time.</p>
+    <div class="hero">
+      <div class="herotext">
+        <h2 id="w-h" class="pitch">See how much your investments could lose on a bad day, and why, in under a minute.</h2>
+        <p class="lede">No sign-up and no jargon. Pick a sample portfolio or add your own, answer two questions, then swipe through what it means for you.</p>
+        <div class="herobtns">
+          <button type="button" class="run" disabled=${!examples.length} onClick=${onExample}>Show me an example</button>
+          <button type="button" class="secondary" onClick=${() => toPicks(true)}>Use my own holdings</button>
+        </div>
+        <button type="button" class="link" onClick=${() => toPicks(false)}>or choose from ${examples.length || "the"} sample portfolios ↓</button>
+      </div>
+      <${Preview} sample=${sample} />
+    </div>
+    ${last ? html`<div class="resume" role="region" aria-label="Pick up where you left off">
+      <span><b>Welcome back.</b> Pick up where you left off: ${last.pick.name}, ${money(last.plan.value)}.</span>
+      <button type="button" class="run" onClick=${onResume}>See my story again →</button></div>` : null}
+    <ol class="how3">
+      <li><b>1</b><span><strong>Pick a portfolio</strong> a sample, your own holdings, or one you saved</span></li>
+      <li><b>2</b><span><strong>Answer two questions</strong> how much is invested and how cautious to be</span></li>
+      <li><b>3</b><span><strong>Swipe through the story</strong> one idea per card, then explore everything</span></li>
+    </ol>
+    <ul class="benefits">
+      <li><strong>In plain words.</strong> Every number comes with what it means for you, and how we worked it out.</li>
+      <li><strong>Checked against the past.</strong> We test each estimate on days it didn't see, and tell you how it did.</li>
+      <li><strong>Your own amounts.</strong> Results are scaled to what you hold; nothing is stored unless you sign in.</li>
+    </ul>
+    <div ref=${pickRef} class="pickhead"><p class="eyebrow">Step 1 of 3</p><h2>${own ? "Enter what you hold" : "Pick a portfolio"}</h2></div>
     ${!own ? html`
       <div class="presets">${examples.map((e, i) => html`<button type="button" key=${e.name} class="preset" style=${{ animationDelay: `${i * 50}ms` }} onClick=${() => onPick(e)}>
         <b>${e.name}</b><span>${PRESET_NOTES[e.name] || ""}</span>
@@ -1280,7 +1424,7 @@ function Welcome({ examples, status, onPick, savedPortfolios }) {
         <div class="presets">${savedPortfolios.map((p) => html`<button type="button" key=${p.id} class="preset" onClick=${() => onPick({ name: p.name, source: demo ? "stored" : p.source, holdings: p.holdings, value: p.value })}>
           <b>${p.name}</b><span class="chips">${p.holdings.slice(0, 7).map((h) => html`<i key=${h.ticker}>${h.ticker}</i>`)}</span></button>`)}</div>` : null}
       <button type="button" class="secondary big" onClick=${() => setOwn(true)}>Enter my own holdings →</button>`
-    : html`<form class="own" onSubmit=${go}>
+    : html`<form class="own" onSubmit=${go} onKeyDown=${onKey}>
       <div class="ownrows">
         <span class="hdr">Ticker or company</span><span class="hdr">How much (any units: $, shares of 100…)</span><span></span>
         ${rows.map((r, i) => html`<${React.Fragment} key=${i}>
@@ -1290,29 +1434,40 @@ function Welcome({ examples, status, onPick, savedPortfolios }) {
       </div>
       <button type="button" class="link" onClick=${() => setRows([...rows, { ticker: "", weight: "" }])}>+ Add a holding</button>
       <p class="caption">${demo ? `This demo has daily prices for about ${options.length} large US stocks and funds; type a name to find one.` : "Any ticker Yahoo Finance knows. Leave amounts empty to split equally; a negative amount is a short position."}</p>
-      <div class="flownav"><button type="button" class="secondary" onClick=${() => setOwn(false)}>← Presets</button>
-        <button class="run" disabled=${!filled.length}>Next: settings →</button></div>
+      <${TwoQuestions} plan=${plan} setPlan=${setPlan} compact=${true} />
+      <div class="flownav"><button type="button" class="secondary" onClick=${() => setOwn(false)}>← Samples</button>
+        <button class="run" disabled=${!filled.length || !(Number(plan.value) > 0)}>Show me →</button></div>
     </form>`}
   </section>`;
 }
 
 // ---- step 2: two questions
-function Settings({ pick, plan, setPlan, status, onBack, onGo }) {
-  const demo = status && status.demo;
+//How much is invested, and how cautious to be: the guided flow's two questions (also on the own-holdings screen
+//and inside the story, to change them without starting again)
+function TwoQuestions({ plan, setPlan, compact = false, idp = "s" }) {
   const chips = [10000, 100000, 1000000];
-  return html`<section class="flow" aria-labelledby="s-h">
-    <p class="eyebrow">Step 2 of 3 · ${pick.name}</p>
-    <h2 id="s-h">Two quick questions</h2>
-    <label class="q" for="s-value">How much is invested?</label>
+  return html`<div class=${compact ? "twoq compact" : "twoq"}>
+    <label class="q" for=${idp + "-value"}>How much is invested?</label>
     <div class="valuerow">
-      <span class="dollar">$</span><input id="s-value" type="number" min="1" step="any" value=${plan.value} onInput=${(e) => setPlan({ ...plan, value: e.target.value })} />
+      <span class="dollar">$</span><input id=${idp + "-value"} type="number" min="1" step="any" value=${plan.value} onInput=${(e) => setPlan({ ...plan, value: e.target.value })} />
       ${chips.map((c) => html`<button type="button" key=${c} class=${"chip" + (Number(plan.value) === c ? " on" : "")} onClick=${() => setPlan({ ...plan, value: c })}>${money(c)}</button>`)}
     </div>
     <p class="q">How cautious should we be?</p>
-    <div class="choices" role="radiogroup" aria-label="How cautious">
+    ${compact ? html`<${Segmented} label="How cautious" value=${plan.caution} options=${Object.entries(CAUTION).map(([k, c]) => [k, c.label])} onChange=${(v) => setPlan({ ...plan, caution: v })} />
+      <p class="caption" style=${{ marginTop: "6px" }}>${CAUTION[plan.caution].line}</p>`
+    : html`<div class="choices" role="radiogroup" aria-label="How cautious">
       ${Object.entries(CAUTION).map(([k, c]) => html`<button type="button" role="radio" aria-checked=${plan.caution === k} key=${k}
         class=${"choice" + (plan.caution === k ? " on" : "")} onClick=${() => setPlan({ ...plan, caution: k })}><b>${c.label}</b><span>${c.line}</span></button>`)}
-    </div>
+    </div>`}
+  </div>`;
+}
+
+function Settings({ pick, plan, setPlan, status, onBack, onGo }) {
+  const demo = status && status.demo;
+  return html`<section class="flow" aria-labelledby="s-h">
+    <p class="eyebrow">Step 2 of 3 · ${pick.name}</p>
+    <h2 id="s-h">Two quick questions</h2>
+    <${TwoQuestions} plan=${plan} setPlan=${setPlan} />
     <details class="more"><summary>More options</summary>
       <div class="row2">
         <div><label for="s-years">Years of price history</label><input id="s-years" type="number" min="2" max=${demo ? demo.max_years : 15} value=${plan.years} onInput=${(e) => setPlan({ ...plan, years: e.target.value })} /></div>
@@ -1328,7 +1483,7 @@ function Settings({ pick, plan, setPlan, status, onBack, onGo }) {
 }
 
 // ---- step 3: the story
-function buildCards({ r, stress, opt, caution }) {
+function buildCards({ r, stress, opt, caution, detail = "more" }) {
   const value = r.input.value;
   const cfg = CAUTION[caution];
   const c = cfg.c;
@@ -1345,6 +1500,8 @@ function buildCards({ r, stress, opt, caution }) {
   const assets = r.analytics.assets;
   const top = assets.length > 1 ? assets.reduce((a, b) => (b.risk_contribution > a.risk_contribution ? b : a)) : null;
   const ratio = v.ewma_now / v.realized_full;
+  const nModels = r.risk.models.length;
+  const nDays = r.data.rows - 1;
   const cards = [];
 
   cards.push({ key: "bad", title: cfg.es ? "Your very bad days" : "Your bad day",
@@ -1352,7 +1509,9 @@ function buildCards({ r, stress, opt, caution }) {
     text: cfg.es
       ? html`About 1 trading day in 100 is a very bad one. On those days this portfolio would lose <b>${money(head * value)}</b> on average. Every bar below is how many past days ended with that gain or loss; the red ones are the days past the bad-day line.`
       : html`On ${oneIn(c) - 1} trading days out of ${oneIn(c)}, this portfolio should lose less than <b>${money(head * value)}</b>. Every bar below is how many past days ended with that gain or loss; the red ones crossed the line.`,
-    picture: html`<${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} />`, terms: ["var", "confidence"] });
+    picture: html`<${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} />`, terms: ["var", "confidence"],
+    how: `We looked at the last ${nDays.toLocaleString()} trading days of these holdings together. ${nModels} different methods each estimate the next day's loss from them, in their own way, and we combine their answers so no single method's blind spot decides.`,
+    tech: `Combined ${level(c)}% ${cfg.es ? "Expected Shortfall" : "VaR"}, equal-weight average of ${r.risk.models.map((m) => MODEL_LABEL[m] || m).join(", ")}; ${nDays} daily returns, ${r.data.start} to ${r.data.end}.` });
 
   cards.push({ key: "worse", title: "When it's worse than that",
     number: cfg.es ? -worstDays[0].return * value : main.es * value, numberClass: "neg",
@@ -1362,13 +1521,17 @@ function buildCards({ r, stress, opt, caution }) {
       : html`The line is not a floor. When a day does cross it, the loss averages <b>${money(main.es * value)}</b>, and the worst day in this history lost ${money(-worstDays[0].return * value)}.`,
     picture: html`<div><${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} zoomTail=${true} />
       <ul class="days">${worstDays.map((d) => html`<li key=${d.date}><span>${d.date}</span><b class="neg">−${money(-d.return * value)}</b></li>`)}</ul></div>`,
-    terms: ["es", "tails"] });
+    terms: ["es", "tails"],
+    how: "We take every past day that lost more than the line and average those losses, in each method, then combine them. It answers: if it's a bad day, how bad?",
+    tech: `ES ${level(c)}% = mean loss beyond VaR ${level(c)}%; combined ES ${pct(main.es, 2)} against VaR ${pct(main.var, 2)} (ratio ${num(main.es / main.var, 2)}).` });
 
   cards.push({ key: "now", title: ratio > 1.15 ? "Markets are rougher than usual" : ratio < 0.85 ? "Markets are calmer than usual" : "Markets are about as calm as usual",
     number: null,
     text: html`This portfolio's prices are swinging about <b>${pct(v.ewma_now, 0)} a year</b> right now, against ${pct(v.realized_full, 0)} on average since ${r.data.start.slice(0, 4)}.${" "}
       ${ratio > 1.15 ? "The bad-day figure is higher because of that; it falls back as markets settle." : ratio < 0.85 ? "Calm spells end, often suddenly, so the bad-day figure can rise quickly." : "So the bad-day figure is close to its usual level."}`,
-    picture: html`<${Gauge} now=${v.ewma_now} usual=${v.realized_full} />`, terms: ["volatility", "ewma"] });
+    picture: html`<${Gauge} now=${v.ewma_now} usual=${v.realized_full} />`, terms: ["volatility", "ewma"],
+    how: "\"Now\" weighs recent days most: each day counts 6% less than the day after it, so the last few weeks dominate. \"Usual\" is the plain average of all the days.",
+    tech: `EWMA (λ = 0.94) annualized volatility ${pct(v.ewma_now, 1)} against realized ${pct(v.realized_full, 1)} over the window; ratio ${num(ratio, 2)}.` });
 
   if (bt && fc) {
     const days = Math.round(bt.expected / (1 - c));
@@ -1380,7 +1543,9 @@ function buildCards({ r, stress, opt, caution }) {
         bars=${{ name: "real loss", color: css("--line"), values: fc.loss.slice(from).map((l) => Math.max(0, l) * value) }}
         series=${[{ name: "the estimate made the day before", color: css("--s1"), values: fc.combined_var.slice(from).map((x) => (x == null ? null : x * value)) }]}
         markers=${fc.loss.slice(from).map((l, i) => (fc.combined_var[from + i] != null && l > fc.combined_var[from + i] ? { i, v: l * value, color: css("--bad") } : null)).filter(Boolean)}
-        yFormat=${(x) => money(x)} />`, terms: ["backtest", "breach"] });
+        yFormat=${(x) => money(x)} />`, terms: ["backtest", "breach"],
+      how: "Each day we pretended not to know the future: we made the estimate from the days before only, then checked the real loss the next day. A few crossings are expected; far more means the estimate runs low.",
+      tech: `${bt.n_obs} forecasts at ${level(c)}%: ${bt.breaches} breaches, ${num(bt.expected, 1)} expected; Kupiec p = ${num(bt.kupiec_p, 3)}, Christoffersen p = ${num(bt.christoffersen_p, 3)}; Basel traffic light ${bt.traffic_light}.` });
   }
 
   if (worst) {
@@ -1388,7 +1553,9 @@ function buildCards({ r, stress, opt, caution }) {
     cards.push({ key: "crisis", title: "If a past crisis happened again", number: -worst.total_return * value, numberClass: "neg",
       numberNote: `${worst.name}, ${worst.from.slice(0, 7)} to ${worst.to.slice(0, 7)}`,
       text: html`Bad days pass; crises last months. Replaying the ${worst.name} on today's holdings loses <b>${money(-worst.total_return * value)}</b>, ${num(-worst.total_return / main.var, 0)} bad days' worth, held through without selling.`,
-      picture: html`<${Bars} rows=${rows} value=${value} />`, terms: ["stress", "drawdown"] });
+      picture: html`<${Bars} rows=${rows} value=${value} />`, terms: ["stress", "drawdown"],
+      how: "We took how each holding actually moved from the start of the crisis to its low point, and applied those moves to today's amounts. A holding too young for that crisis is stood in for by a similar fund.",
+      tech: `${scen.length} historical scenarios; worst: ${worst.name} ${worst.from} to ${worst.to}, total return ${pct(worst.total_return, 1)} with today's weights.` });
   }
 
   if (top && assets.length > 1) {
@@ -1399,7 +1566,9 @@ function buildCards({ r, stress, opt, caution }) {
       text: gap > 0.05
         ? html`<b>${top.ticker}</b> is ${pct(top.weight, 0)} of the money but ${pct(top.risk_contribution, 0)} of the day-to-day swings. Holdings that move a lot, or together, take a bigger share of the risk than of the money.`
         : html`Each holding's share of the swings is close to its share of the money: no single position dominates.`,
-      picture: html`<${ContributionBars} assets=${rows} />`, terms: ["risk_share", "diversification"] });
+      picture: html`<${ContributionBars} assets=${rows} />`, terms: ["risk_share", "diversification"],
+      how: "A holding's share of the risk depends on how much it swings and how much it swings together with the others. Two holdings that fall on the same days add up to more risk than either alone.",
+      tech: `Euler risk contributions to portfolio volatility (w_i · (Σw)_i / w'Σw); top: ${top.ticker} ${pct(top.risk_contribution, 1)} of risk on ${pct(top.weight, 1)} of value.` });
   }
 
   if (opt && opt.suggested && opt.current && opt.suggested.vol < opt.current.vol * 0.97) {
@@ -1408,12 +1577,15 @@ function buildCards({ r, stress, opt, caution }) {
       numberNote: `${pct(opt.current.vol, 0)} → ${pct(opt.suggested.vol, 0)} a year`,
       text: html`Keeping the same holdings but changing how much goes into each would have made the portfolio ${pct(cut, 0)} less jumpy over the last ${Math.round(opt.window_days / 252)} years. This is the lowest-swing mix, not advice: it says nothing about returns.`,
       picture: html`<${Bars} unit="pct" rows=${opt.tickers.map((t, i) => ({ k: `${t}: ${pct(opt.current.weights[i], 0)} →`, v: opt.suggested.weights[i] }))} />`,
-      terms: ["min_variance", "volatility"], apply: { tickers: opt.tickers, weights: opt.suggested.weights } });
+      terms: ["min_variance", "volatility"], apply: { tickers: opt.tickers, weights: opt.suggested.weights },
+      how: "We tried every way of splitting the money between these same holdings (no borrowing, no short positions) and kept the one whose day-to-day swings would have been smallest.",
+      tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
-  return cards;
+  //"Just the gist": the four cards that matter most
+  return detail === "gist" ? cards.filter((k) => ["bad", "crisis", "where", "calmer"].includes(k.key)) : cards;
 }
 
-function StoryCard({ card }) {
+function StoryCard({ card, detail }) {
   const n = useCountUp(card.number);
   const fmt = card.numberFormat || ((x) => money(x));
   return html`<article class="card">
@@ -1421,13 +1593,18 @@ function StoryCard({ card }) {
     ${card.number != null ? html`<div class="big"><span class=${card.numberClass || ""}>${fmt(n)}</span><small>${card.numberNote}</small></div>` : null}
     <p class="story-text">${card.text}</p>
     <div class="picture">${card.picture}</div>
+    ${detail !== "gist" && card.how ? html`<p class="how"><span class="howlabel">How we worked it out</span> ${card.how}</p>` : null}
+    ${detail === "all" && card.tech ? html`<p class="tech">${card.tech}</p>` : null}
     <${Explain} terms=${card.terms} />
   </article>`;
 }
 
-function Story({ pick, plan, r, extras, onDone, onRestart, onApply }) {
-  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution }) : []), [r, extras]);
+function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(plan);
+  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail }) : []), [r, extras, detail]);
   const [i, setI] = useState(0);
+  useEffect(() => { setI((k) => Math.min(k, cards.length)); }, [cards.length]);
   const total = cards.length + 1;                   // the last card is the ending
   const next = () => setI((k) => Math.min(total - 1, k + 1));
   const back = () => setI((k) => Math.max(0, k - 1));
@@ -1445,13 +1622,19 @@ function Story({ pick, plan, r, extras, onDone, onRestart, onApply }) {
       onTouchStart=${(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd=${(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60) (dx < 0 ? next : back)(); }}>
     <div class="storybar">
-      <span class="eyebrow">${pick.name} · ${money(r.input.value)}</span>
+      <button type="button" class="link storyplan" aria-expanded=${editing} onClick=${() => { setDraft(plan); setEditing(!editing); }}>
+        ${pick.name} · ${money(r.input.value)} · ${CAUTION[plan.caution].label} <span aria-hidden="true">✎</span><span class="sr">change</span></button>
       <div class="dots" role="tablist" aria-label="Story progress">${Array.from({ length: total }, (_, k) => html`<button key=${k} type="button" role="tab"
         aria-selected=${k === i} aria-label=${k < cards.length ? cards[k].title : "What next"} class=${"dot" + (k === i ? " on" : k < i ? " seen" : "")} onClick=${() => setI(k)}></button>`)}</div>
       <button type="button" class="link" onClick=${onDone}>Skip to all the details</button>
     </div>
+    ${editing ? html`<div class="planedit" role="region" aria-label="Change the amount or caution">
+      <${TwoQuestions} plan=${draft} setPlan=${setDraft} compact=${true} idp="e" />
+      <div class="flownav"><button type="button" class="secondary" onClick=${() => setEditing(false)}>Cancel</button>
+        <button type="button" class="run" disabled=${!(Number(draft.value) > 0)} onClick=${() => { setEditing(false); onChangePlan(draft); }}>Update the story</button></div>
+    </div>` : null}
     <div class="cardwrap" key=${i} ref=${heading} tabIndex="-1" aria-live="polite">
-      ${card ? html`<${StoryCard} card=${card} />` : html`<article class="card end">
+      ${card ? html`<${StoryCard} card=${card} detail=${detail} />` : html`<article class="card end">
         <h2>That's the story</h2>
         <p class="story-text">Everything here, and more, is in the full view: every model's figures, ten crises and your own what-ifs, options, other ways to weight the holdings, and a live market simulation.</p>
         <div class="endbtns">
@@ -1488,8 +1671,12 @@ function App() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [mode, setModeState] = useState(() => (store.get("qre-mode") === "expert" ? "expert" : "simple"));
-  const setMode = (m) => { setModeState(m); store.set("qre-mode", m); };
+  const [settings, setSettingsState] = useState(loadSettings);
+  const setSettings = (s) => { setSettingsState(s); store.set("qre-settings", JSON.stringify(s)); };
+  useEffect(() => applyLook(settings), [settings.theme, settings.motion]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  //the full view keeps Phase 24's two modes; "Everything" is its Expert mode
+  const mode = settings.detail === "all" ? "expert" : "simple";
   const simple = mode === "simple";
   const fromHash = () => { const h = location.hash.slice(1); return TABS.some(([k]) => k === h) ? h : "overview"; };
   const [tab, setTabState] = useState(fromHash);
@@ -1539,11 +1726,18 @@ function App() {
   // Phase 28: the guided flow. A link to a dashboard tab (#risk, ...) skips it.
   const [stage, setStage] = useState(() => (location.hash.length > 1 && TABS.some(([k]) => "#" + k === location.hash) ? "dashboard" : "welcome"));
   const [pick, setPick] = useState(null);
-  const [plan, setPlan] = useState({ value: 100000, caution: "cautious", years: 3, models: null });
+  const [plan, setPlanState] = useState(() => ({ value: settings.value, caution: settings.caution, years: 3, models: null }));
+  //what is chosen in the flow becomes the usual amount and caution next time
+  const setPlan = (p) => { setPlanState(p); if (Number(p.value) > 0 && (p.value !== settings.value || p.caution !== settings.caution)) setSettings({ ...settings, value: Number(p.value), caution: p.caution }); };
+  const [last, setLast] = useState(loadLast);
+  const planNow = useRef(plan);
+  planNow.current = plan;
+  const [sample, setSample] = useState(null);
   const [flow, setFlow] = useState({ phase: 0, error: null, extras: {} });
   const [initial, setInitial] = useState(null);         // the dashboard form starts from what the story showed
   const go = (s) => { setStage(s); window.scrollTo(0, 0); };
-  const tell = async (p) => {
+  const tell = async (p, planOverride) => {
+    const plan = planOverride ? { ...planOverride, models: null } : planNow.current;
     go("working");
     setFlow({ phase: 0, error: null, extras: {} });
     const req = { holdings: p.holdings, source: p.source, years: Number(plan.years) || 3, value: Number(plan.value),
@@ -1551,6 +1745,9 @@ function App() {
     try {
       const res = await post(req);
       lastReq.current = req;
+      const remembered = { pick: { name: p.name, source: p.source, holdings: p.holdings }, plan: { value: Number(plan.value), caution: plan.caution, years: plan.years } };
+      store.set("qre-last", JSON.stringify(remembered));
+      setLast(remembered);
       setResult(res); setError(null);
       setInitial({ ...req, at: Date.now() });
       setFlow((f) => ({ ...f, phase: 1 }));
@@ -1569,6 +1766,15 @@ function App() {
     } catch (e) { setFlow((f) => ({ ...f, error: e.message })); }
   };
   const [saved, setSaved] = useState(null);
+  //the landing's preview: the first preset, which the demo has already computed
+  useEffect(() => {
+    if (!demo || !examples.length || sample) return;
+    const ex = examples[0];
+    post({ holdings: ex.holdings, source: ex.source, years: 3, value: 100000, confidence: FLOW_CONFIDENCE, models: "all", combination: "equal" })
+      .then((res) => fetch("/api/stress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(stressBody(res.input, DEFAULT_SHOCKS, 10, 20)) })
+        .then((x) => readJson(x, "")).catch(() => null).then((st) => setSample(samplePreview(ex.name, res, st))))
+      .catch(() => {});
+  }, [demo, examples.length]);
   // Phase 26: who is signed in; null until known, and accounts may be off on this server
   const [me, setMe] = useState(null);
   const [acctOn, setAcctOn] = useState(false);
@@ -1592,8 +1798,10 @@ function App() {
         ${stage === "dashboard" ? html`<button type="button" class="secondary small" onClick=${() => go("welcome")}>New portfolio story</button>` : null}
         ${stage === "dashboard" ? null : html`<button type="button" class="link small" onClick=${() => go("dashboard")}>Go to the full view</button>`}
         ${stage !== "dashboard" ? null : html`<div class="modes" role="group" aria-label="Level of detail">
-          ${[["simple", "Simple"], ["expert", "Expert"]].map(([k, n]) => html`<button key=${k} type="button" aria-pressed=${mode === k} class=${mode === k ? "on" : ""} onClick=${() => setMode(k)}>${n}</button>`)}
+          ${[["more", "Simple"], ["all", "Expert"]].map(([k, n]) => html`<button key=${k} type="button" aria-pressed=${(settings.detail === "all") === (k === "all")} class=${(settings.detail === "all") === (k === "all") ? "on" : ""}
+            onClick=${() => setSettings({ ...settings, detail: k === "all" ? "all" : settings.detail === "all" ? "more" : settings.detail })}>${n}</button>`)}
         </div>`}
+        <button type="button" class="secondary small" aria-haspopup="dialog" onClick=${() => setSettingsOpen(true)}>Settings</button>
         ${stage === "dashboard" ? html`<button type="button" class="secondary small" onClick=${() => setDrawer(true)}>Glossary</button>` : null}
         ${!acctOn ? null : me ? html`<button type="button" class="secondary small" aria-haspopup="dialog" onClick=${() => setAcctDrawer(true)}>${me.username} ▾</button>`
           : html`<button type="button" class="secondary small" onClick=${() => setAuth(true)}>Sign in</button>`}
@@ -1602,13 +1810,18 @@ function App() {
     </header>
     ${demo ? html`<div class="demobar"><b>Public demo.</b> ${simple ? html`Prices are daily closes, updated each evening (latest ${demo.data_to}). Not investment advice. <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">Source on GitHub</a>.`
       : html`Daily closes, updated each trading evening; latest close ${demo.data_to}. Prices do not move during the day. For any ticker, all eight models and live quotes, run it yourself: <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">source on GitHub</a>. Not investment advice.`}</div>` : null}
-    ${stage === "welcome" ? html`<main class="flowwrap"><${Welcome} examples=${examples} status=${status} savedPortfolios=${saved}
+    ${stage === "welcome" ? html`<main class="flowwrap"><${Welcome} examples=${examples} status=${status} savedPortfolios=${saved} sample=${sample} last=${last}
+        plan=${plan} setPlan=${setPlan}
+        onExample=${() => { const ex = examples[0]; setPick(ex); tell(ex); }}
+        onTell=${(p) => { setPick(p); tell(p); }}
+        onResume=${() => { setPick(last.pick); setPlanState({ ...plan, ...last.plan }); tell(last.pick, last.plan); }}
         onPick=${(p) => { setPick(p); if (p.value) setPlan({ ...plan, value: p.value }); go("settings"); }} /></main>` : null}
     ${stage === "settings" && pick ? html`<main class="flowwrap"><${Settings} pick=${pick} plan=${plan} setPlan=${setPlan} status=${status}
         onBack=${() => go("welcome")} onGo=${() => tell(pick)} /></main>` : null}
     ${stage === "working" && pick ? html`<main class="flowwrap"><${Working} pick=${pick} phase=${flow.phase} error=${flow.error} onBack=${() => go("welcome")} /></main>` : null}
-    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras}
+    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail}
         onDone=${() => { go("dashboard"); setTab("overview"); }} onRestart=${() => go("welcome")}
+        onChangePlan=${(d) => { const np = { ...plan, value: Number(d.value), caution: d.caution }; setPlan(np); tell(pick, np); }}
         onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \(calmer mix\))?$/, " (calmer mix)"),
           holdings: a.tickers.map((t, i) => ({ ticker: t, weight: Math.round(10000 * a.weights[i]) / 100 })) }; setPick(p); tell(p); }} /></main>` : null}
     ${stage !== "dashboard" ? null : html`<div class="layout">
@@ -1625,6 +1838,10 @@ function App() {
     </div>`}
     ${pop ? html`<${TermPopover} k=${pop.k} anchor=${pop.anchor} onClose=${() => setPop(null)} onAll=${() => { setPop(null); setDrawer(true); }} />` : null}
     ${drawer ? html`<${GlossaryDrawer} onClose=${() => setDrawer(false)} />` : null}
+    ${settingsOpen ? html`<${SettingsDrawer} settings=${settings} setSettings=${(s) => { setSettings(s); setPlanState((p) => ({ ...p, value: s.value, caution: s.caution })); }}
+      onClose=${() => setSettingsOpen(false)}
+      onForget=${() => { store.set("qre-settings", "{}"); store.set("qre-last", "null"); store.set("qre-mode", ""); setSettingsState({ ...DEFAULT_SETTINGS }); setLast(null);
+        setPlanState((p) => ({ ...p, value: DEFAULT_SETTINGS.value, caution: DEFAULT_SETTINGS.caution })); }} />` : null}
     ${auth ? html`<${AuthModal} onClose=${() => setAuth(false)} onDone=${(u) => { setMe(u); setAuth(false); }} />` : null}
     ${acctDrawer && me ? html`<${AccountDrawer} me=${me} onClose=${() => setAcctDrawer(false)} onLoad=${(p) => setLoadPort({ ...p, at: Date.now() })}
       onShowJob=${(j) => (j.kind === "analysis" && j.status === "done" ? api("GET", "/api/jobs/" + j.id).then((x) => setResult(x.result)).catch((e) => setError(e.message)) : showJob(j))}

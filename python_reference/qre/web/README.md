@@ -1,4 +1,4 @@
-**Portfolio risk app (Phases 15 and 20 to 28)**
+**Portfolio risk app (Phases 15 and 20 to 29)**
 
 An interactive page for testing the risk of any portfolio: enter tickers and weights, and it shows tomorrow's VaR
 and Expected Shortfall from all eight engine models and their combination, volatility (realized, EWMA, GARCH),
@@ -46,6 +46,17 @@ methods of `qre/risk/options.py`. The method marked ✓ is filtered historical s
 moves, which held up best in Experiment 30; it needs the VIX, which the stored data and Yahoo Finance have and the
 bundled six stocks do not. Implied volatility is the visitor's own figure, the VIX for SPY, or the holding's EWMA
 volatility; a later phase replaces that with implied volatilities read from option prices (`options_app.py`).
+
+**The landing and settings (Phase 29)**
+
+The page opens on one sentence: *See how much your investments could lose on a bad day, and why, in under a minute.*
+Beside it, a real example (the first sample's results) cycles through three ideas. "Show me an example" goes straight
+to that sample's story; "Use my own holdings" opens one screen with the holdings and the two questions (Enter takes a
+suggestion and moves to the next box; rows add themselves). Inside a story, the amount and caution can be changed
+without starting again. Settings (the header button) holds how much detail (Just the gist: four cards; Show me more:
+every card with how it was worked out; Everything: the technical line on each card and the Expert full view), the
+usual amount and caution, light or dark, and motion; they and the last portfolio are kept in this browser only, and
+"Forget" clears them. On the demo, a request answered from stored results does not count against the rate limit.
 
 **The guided flow (Phase 28)**
 
