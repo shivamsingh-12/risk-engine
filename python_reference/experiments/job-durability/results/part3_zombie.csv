@@ -1,0 +1,11 @@
+fencing,rep,frozen_worker_finished_its_work,frozen_worker_result,stored_result_from,results_written
+True,0,False,stopped early,takeover,1
+True,1,False,stopped early,takeover,1
+True,2,False,stopped early,takeover,1
+True,3,False,stopped early,takeover,1
+True,4,False,stopped early,takeover,1
+False,0,True,accepted,frozen (stale),2
+False,1,True,accepted,frozen (stale),2
+False,2,True,accepted,frozen (stale),2
+False,3,True,accepted,frozen (stale),2
+False,4,True,accepted,frozen (stale),2

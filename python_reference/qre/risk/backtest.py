@@ -169,8 +169,9 @@ def check_backtest_inputs(prices, weights, window, method="historical"):
 
 
 def rolling_backtest(prices, weights, window=250, confidence=0.99, method="historical",
-                     n_paths=20_000, seed=42, trading_days=252, lam=0.94):
-    """One forecast per day t = window+1 .. T-1, each from the `window` returns ending at row t-1."""
+                     n_paths=20_000, seed=42, trading_days=252, lam=0.94, progress=None):
+    """One forecast per day t = window+1 .. T-1, each from the `window` returns ending at row t-1.
+    progress: optional fn(fraction) called every 50 days (Phase 26 jobs report it)."""
     prices = np.asarray(prices, dtype=float)
     weights = np.asarray(weights, dtype=float)
     check_backtest_inputs(prices, weights, window, method)
@@ -180,6 +181,8 @@ def rolling_backtest(prices, weights, window=250, confidence=0.99, method="histo
         var[i], es[i] = forecast_var_es(prices, weights, t, window, confidence, method, n_paths, seed,
                                         trading_days, lam)
         loss[i] = realized_loss(prices, weights, t)
+        if progress is not None and (i + 1) % 50 == 0:
+            progress((i + 1) / rows.size)
     return BacktestSeries(rows, var, es, loss)
 
 

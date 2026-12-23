@@ -14,7 +14,7 @@ qre is two implementations of the same models, plus the tools built on them.
 | Applications of the models | `credit`, `hedging`, `execution` | same names | Merton credit, deep hedging, Almgren-Chriss |
 | Engine | `engine`, `cpp/apps/qre_run.cpp` | `engine` | config parser, thread pool, the daily risk run, report writer |
 | Streaming | `stream`, `cpp/apps/qre_stream.cpp` | `stream` (the incremental math) | lock-free SPSC queue, latency histogram, incremental VaR, synthetic feed, WebSocket/HTTP server, the pipeline |
-| App | | `web` | HTTP server, data download, analytics, React front end; starts `qre_stream` for the live panel; `web/demo.py` is the public version |
+| App | | `web` | HTTP server, data download, analytics, React front end; starts `qre_stream` for the live panel; accounts, saved portfolios and background jobs (`db`, `accounts`, `jobs`, `backend`); `web/demo.py` is the public version |
 
 **Design decisions**
 
@@ -71,3 +71,18 @@ visitor ──HTTPS──▶ Render's proxy ──▶ qre.web --demo ──▶ b
 - The container runs as an unprivileged user and also works with a read-only filesystem and no capabilities (`docker-compose.yml`).
 - Prices stay current without visitors causing downloads: a scheduled workflow appends each trading day's closes (checked against the stored returns), builds and smoke-tests the image, commits, and starts a deploy through Render's deploy hook, because commits pushed by a workflow do not start CI and Render deploys only after CI passes.
 - `/healthz` reports the running commit. `deploy/smoke.py URL` checks a server from outside; CI runs it against the image under 0.1 CPU and 512 MB.
+
+**Accounts and background jobs (Phase 26)**
+
+```
+page ──POST /api/jobs──▶ server: check the request ─▶ jobs table (Postgres) ─▶ job id onto the queue (Redis)
+                                                                                     │ BLMOVE ready → processing, lease
+page ◀──GET /api/jobs/<id> (progress, result)── jobs table ◀── worker: claim (new token) ─▶ handler ─▶ finish if token still holds
+```
+
+- The database is the record; the queue only carries ids. Anything the queue loses, the database still has: a server that starts with an in-memory queue puts every unfinished job back in it.
+- A worker holds a lease on each job it takes (120 s, renewed every 20 s). Any worker returns jobs with expired leases to the queue, so a job whose worker died runs again elsewhere: at least once, never silently dropped. The handlers compute and return, so running one twice wastes time but changes nothing.
+- Each attempt claims the job with a new random token, and progress and the result are written only while that token is the job's claim. A worker that was presumed dead and comes back finds its token replaced and stops (fencing).
+- Retries: 5, 20, 80 s apart; a user's mistake (a ticker with no data) fails at once and is not retried. A job is keyed by a hash of its kind and request, so pressing the button twice makes one job.
+- The same SQL runs on SQLite (local, tests) and Postgres (demo, CI); a test matrix runs every backend test on both, and on the in-memory queue and Redis.
+- Sessions: a random token in an HttpOnly cookie; the database keeps only its SHA-256 hash, so a copy of the database cannot be used to sign in. Passwords: scrypt. Changing requests must be JSON from the page's own origin.

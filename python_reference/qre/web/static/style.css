@@ -172,3 +172,18 @@ header .pill { margin-left: 0; }
 /* Phase 25: options rows */
 .optrows input, .optrows select { width: 100%; min-width: 64px; max-width: 120px; }
 .optrows td { padding: 4px 6px; }
+
+/* Phase 26: accounts and jobs */
+.scrim.center { justify-content: center; align-items: center; }
+.modal { width: min(400px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; background: var(--panel); border-radius: 12px; padding: 18px 20px 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.acctlist { list-style: none; margin: 6px 0 0; padding: 0; }
+.acctlist li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.acctlist li .caption { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jobstate { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--muted); }
+.jobstate.done { background: #dcfce7; color: #14532d; }
+.jobstate.dead, .jobstate.failed { background: #fee2e2; color: #7f1d1d; }
+.bar { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--s1); transition: width .4s ease; }
+.light { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; }
+.light.green { background: #15803d; } .light.yellow { background: #a16207; } .light.red { background: #b91c1c; }
+.secondary.danger { color: var(--bad); border-color: var(--bad); }

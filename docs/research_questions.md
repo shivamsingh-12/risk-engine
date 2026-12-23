@@ -36,6 +36,7 @@ Each experiment asks one question. This file lists them with the short answer an
 | 28 | What does it take to serve the app from a tenth of a CPU core? | Compute what you can ahead (275 s to 3 ms), refuse early instead of queueing (longest wait 22 s against 85 s and growing), and sleep longer when idle (streams 10 times cheaper) | hosted-demo (py) |
 | 29 | Does the redesign get a visitor to the answer, and explain it? | On phones the answer moved from the third screen to the first and the page became a fifth as long; 30 of 31 terms are explained where they appear (none before); every section is one click away; automated accessibility problems 19 to 0 | usability (js) |
 | 30 | Which VaR method can be trusted for a book with options? | Implied volatility, not curvature, is what the usual methods miss: full repricing with spot moves only breached 6.7% (short straddle) to 49% (long straddle) of days, with VIX moves 1.2 to 1.7%; filtered historical with volatility moves held up best, also in crises, but its breaches cluster | options (cpp) |
+| 31 | Do background jobs survive workers that crash? | Yes: 26 random kills lost no job and gave none two results (interrupted jobs ran again, 18% slower overall); a job restarts about one lease after its worker dies; without fencing a paused worker overwrote the newer result 5 times in 5, with it never | job-durability (py) |
 
 **Open questions**
 

@@ -17,8 +17,10 @@ def main():
     p.add_argument("--open", action="store_true", help="open the app in the browser")
     p.add_argument("--demo", action="store_true",
                    help="public demo: stored prices only, with limits (qre.web.demo)")
+    p.add_argument("--no-accounts", action="store_true",
+                   help="no sign-in, saved portfolios or jobs (otherwise DATABASE_URL/REDIS_URL, or runs/qre.db)")
     a = p.parse_args()
-    serve(a.host, a.port, a.cache_dir, a.qre_run, a.open, a.qre_stream, a.demo)
+    serve(a.host, a.port, a.cache_dir, a.qre_run, a.open, a.qre_stream, a.demo, not a.no_accounts)
 
 
 if __name__ == "__main__":

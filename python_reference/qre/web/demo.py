@@ -278,6 +278,7 @@ class DemoApp(App):
         st = super().status()
         return {"engine": st["engine"], "yfinance": False, "default_models": "all",
                 "stream": {"available": st["stream"]["available"]}, "tickers": tickers.listing(self.prices.tickers),
+                "accounts": st["accounts"],
                 "demo": {"data_to": self.prices.last_date.isoformat(), "tickers": self.prices.tickers,
                          "max_holdings": MAX_HOLDINGS, "max_years": MAX_YEARS, "stream_seconds": STREAM_S,
                          "stream_rate": STREAM_RATE, "version": self.version[:12]}}

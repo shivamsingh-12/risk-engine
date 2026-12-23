@@ -525,7 +525,10 @@ function TickerInput({ value, onChange, options, id, label = "ticker" }) {
   </div>`;
 }
 
-function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, simple, narrow, hasResult }) {
+function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, simple, narrow, hasResult, loadPort, onSignIn }) {
+  const { me, enabled } = useContext(Account);
+  const [saveName, setSaveName] = useState(null);        // null: closed; a string: the name being typed
+  const [saveMsg, setSaveMsg] = useState(null);
   const [holdings, setHoldings] = useState([{ ticker: "AAPL", weight: 1 }, { ticker: "JPM", weight: 1 }, { ticker: "XOM", weight: 1 }]);
   const [source, setSource] = useState("bundled");
   const [years, setYears] = useState(3);
@@ -564,6 +567,20 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, si
     onRun({ ...request(), holdings: apply.holdings });
   }, [apply]);
   const canLive = source === "yahoo";
+  // a saved portfolio from the account drawer fills the form and runs
+  useEffect(() => {
+    if (!loadPort) return;
+    const hs = loadPort.holdings.map((h) => ({ ...h }));
+    const src = demo ? "stored" : loadPort.source;
+    setHoldings(hs); setSource(src); if (loadPort.value) setValue(loadPort.value);
+    onRun({ ...request(), holdings: hs, source: src, value: loadPort.value || Number(value) });
+  }, [loadPort]);
+  const save = async (e) => {
+    e.preventDefault(); setSaveMsg(null);
+    const req = request();
+    try { await api("POST", "/api/portfolios", { name: saveName, holdings: req.holdings, source: req.source, value: req.value }); setSaveMsg("Saved."); setSaveName(null); }
+    catch (x) { setSaveMsg(x.message); }
+  };
 
   if (narrow && hasResult && !editing) {
     const shown = holdings.filter((h) => h.ticker.trim());
@@ -609,7 +626,13 @@ function PortfolioForm({ status, examples, onRun, busy, live, setLive, apply, si
     <div class="inline" style=${{ gap: "16px" }}>
       <button type="button" class="link" onClick=${() => setHoldings([...holdings, { ticker: "", weight: 1 }])}>+ Add holding</button>
       ${holdings.length > 1 ? html`<button type="button" class="link" onClick=${() => setHoldings(holdings.map((h) => ({ ...h, weight: 1 })))}>Split equally</button>` : null}
+      ${!enabled ? null : html`<button type="button" class="link" onClick=${() => (me ? setSaveName(saveName == null ? "" : null) : onSignIn())}>Save…</button>`}
     </div>
+    ${saveName == null ? null : html`<div class="inline" style=${{ gap: "8px", marginTop: "6px" }}>
+      <input aria-label="portfolio name" placeholder="Name, e.g. Retirement" value=${saveName} maxLength="60" onInput=${(e) => setSaveName(e.target.value)}
+        onKeyDown=${(e) => { if (e.key === "Enter") save(e); }} />
+      <button type="button" class="secondary small" onClick=${save}>Save</button></div>`}
+    ${saveMsg ? html`<p class="caption" role="status">${saveMsg}</p>` : null}
 
     <h2 style=${{ marginTop: "14px" }}>Settings</h2>
     <div class="row2">
@@ -790,7 +813,7 @@ function TabBar({ tab, setTab }) {
 // panels stay mounted while hidden, so a running live stream or a chosen scenario survives switching tabs
 const Panel = ({ k, tab, children }) => html`<div role="tabpanel" id=${"panel-" + k} aria-labelledby=${"tab-" + k} hidden=${tab !== k} class="tabpanel">${children}</div>`;
 
-function Results({ r, liveRunning, onApply, status, simple, tab, setTab }) {
+function Results({ r, liveRunning, onApply, status, simple, tab, setTab, shownJob, onResult, onSignIn }) {
   const levels = Object.keys(r.risk.forecasts);
   const [lvl, setLvl] = useState(levels[0]);
   const a = r.analytics, v = a.volatility, value = r.input.value;
@@ -845,6 +868,8 @@ function Results({ r, liveRunning, onApply, status, simple, tab, setTab }) {
     <//>
 
     <${Panel} k="risk" tab=${tab}>
+      <${BacktestPanel} r=${r} simple=${simple} shownJob=${shownJob} onSignIn=${onSignIn} />
+      <${FullAnalysisJob} r=${r} shownJob=${shownJob} onResult=${onResult} />
       ${simple ? null : html`<div class="panel">
         <h3>Next-day risk by model</h3>
         <p class="caption">Each model forecasts tomorrow's loss from the last 250 days. <${T} k="var">VaR<//>: the loss exceeded on only ${(100 * (1 - top)).toFixed(1)}% of days. <${T} k="es">ES<//>: the average loss on those days. Data ${r.data.start} to ${r.data.end} (${r.data.rows} days), ${r.risk.engine} engine.</p>
@@ -914,6 +939,229 @@ async function readJson(resp, fallback) {
   throw new Error(wait && (resp.status === 503 || resp.status === 429) ? `${msg} (try again in about ${wait} seconds)` : msg);
 }
 
+// ------------------------------------------------------------------ Phase 26: accounts, saved portfolios, jobs
+// The session lives in an HttpOnly cookie the page never sees; every change is a JSON request, which the server
+// requires so that another site cannot submit a form here.
+const Account = createContext({ me: null, enabled: false });
+async function api(method, path, body) {
+  const opts = { method, headers: { "Content-Type": "application/json" } };
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  return readJson(await fetch(path, opts), "the request failed");
+}
+const JOB_STATE = { queued: "waiting", running: "running", failed: "retrying", done: "done", dead: "failed" };
+const BT_LABEL = { historical: "Historical", parametric: "Normal (parametric)", ewma: "EWMA", fhs: "Filtered historical", monte_carlo: "Monte Carlo",
+  garch: "GARCH", fhs_garch: "GARCH filtered", garch_t: "GARCH Student-t", garch_evt: "GARCH + EVT" };
+const holdingsOf = (inp) => inp.tickers.map((t, i) => ({ ticker: t, weight: inp.weights[i] }));
+const when = (iso) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
+
+function Modal({ label, onClose, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    const f = ref.current && ref.current.querySelector("input, button");
+    if (f) f.focus();
+    const key = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("keydown", key); if (prev && prev.focus) prev.focus(); };
+  }, []);
+  return html`<div class="scrim center" onMouseDown=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref=${ref} class="modal" role="dialog" aria-modal="true" aria-label=${label}>
+      <div class="drawer-head"><h3>${label}</h3><button type="button" class="icon" aria-label="Close" onClick=${onClose}>✕</button></div>
+      ${children}
+    </div></div>`;
+}
+
+function AuthModal({ onDone, onClose }) {
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { const r = await api("POST", mode === "login" ? "/api/auth/login" : "/api/auth/signup", { username: name, password: pw }); onDone(r.user); }
+    catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return html`<${Modal} label=${mode === "login" ? "Sign in" : "Create an account"} onClose=${onClose}>
+    <form onSubmit=${submit}>
+      <label for="a-name">Username</label>
+      <input id="a-name" autocomplete="username" value=${name} onInput=${(e) => setName(e.target.value)} />
+      <label for="a-pw">Password</label>
+      <input id="a-pw" type="password" autocomplete=${mode === "login" ? "current-password" : "new-password"} value=${pw} onInput=${(e) => setPw(e.target.value)} />
+      ${mode === "signup" ? html`<p class="caption">3 to 32 lowercase letters, digits, - or _; a password of at least 10 characters. No email is asked for, so a forgotten password cannot be reset.</p>` : null}
+      ${err ? html`<div class="error" role="alert" style=${{ marginTop: "10px" }}>${err}</div>` : null}
+      <button class="run" disabled=${busy}>${busy ? "…" : mode === "login" ? "Sign in" : "Create account"}</button>
+    </form>
+    <button type="button" class="link" style=${{ marginTop: "10px" }} onClick=${() => { setMode(mode === "login" ? "signup" : "login"); setErr(null); }}>
+      ${mode === "login" ? "No account? Create one" : "Have an account? Sign in"}</button>
+    <p class="caption" style=${{ marginTop: "12px" }}>An account saves portfolios and runs long jobs in the background. It stores your username, a scrypt hash of the password, your portfolios and your jobs, nothing else; deleting the account deletes all of it.</p>
+  <//>`;
+}
+
+function AccountDrawer({ me, onClose, onLoad, onShowJob, onSignedOut }) {
+  const [ports, setPorts] = useState(null);
+  const [jobs, setJobs] = useState(null);
+  const [err, setErr] = useState(null);
+  const [del, setDel] = useState(false);
+  const [pw, setPw] = useState("");
+  const ref = useRef(null);
+  const load = () => {
+    api("GET", "/api/portfolios").then((r) => setPorts(r.portfolios)).catch((e) => setErr(e.message));
+    api("GET", "/api/jobs").then((r) => setJobs(r.jobs)).catch((e) => setErr(e.message));
+  };
+  useEffect(() => {
+    load(); if (ref.current) ref.current.focus();
+    const key = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  const remove = async (id) => { try { setPorts((await api("DELETE", "/api/portfolios/" + id)).portfolios); } catch (e) { setErr(e.message); } };
+  const signOut = async () => { try { await api("POST", "/api/auth/logout"); } finally { onSignedOut(); } };
+  const deleteAccount = async (e) => {
+    e.preventDefault();
+    try { await api("DELETE", "/api/me", { password: pw }); onSignedOut(); } catch (x) { setErr(x.message); }
+  };
+  return html`<div class="scrim" onMouseDown=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <aside ref=${ref} class="drawer" role="dialog" aria-modal="true" aria-label="Your account" tabIndex="-1">
+      <div class="drawer-head"><h3>${me.username}</h3><button type="button" class="icon" aria-label="Close account" onClick=${onClose}>✕</button></div>
+      ${err ? html`<div class="error" role="alert">${err}</div>` : null}
+      <div class="subhead">My portfolios</div>
+      ${ports == null ? html`<p class="caption">Loading…</p>` : !ports.length ? html`<p class="caption">None yet. Use <b>Save</b> under the holdings.</p>`
+        : html`<ul class="acctlist">${ports.map((p) => html`<li key=${p.id}>
+            <button type="button" class="link" onClick=${() => { onLoad(p); onClose(); }}>${p.name}</button>
+            <span class="caption">${p.holdings.map((h) => h.ticker).join(", ")}</span>
+            <button type="button" class="icon" aria-label=${"delete " + p.name} title="Delete" onClick=${() => remove(p.id)}>✕</button></li>`)}</ul>`}
+      <div class="subhead" style=${{ marginTop: "16px" }}>Run history</div>
+      ${jobs == null ? html`<p class="caption">Loading…</p>` : !jobs.length ? html`<p class="caption">No jobs yet. Start a backtest from the Risk detail tab.</p>`
+        : html`<ul class="acctlist">${jobs.map((j) => html`<li key=${j.id}>
+            <button type="button" class="link" onClick=${() => { onShowJob(j); onClose(); }}>${j.kind === "backtest" ? `Backtest, ${j.request.years} years` : "Full analysis"}</button>
+            <span class="caption">${j.request.holdings.map((h) => h.ticker).join(", ")} · ${when(j.created_at)}</span>
+            <span class=${"jobstate " + j.status}>${JOB_STATE[j.status]}</span></li>`)}</ul>`}
+      <div class="btnrow" style=${{ marginTop: "20px" }}><button type="button" class="secondary" onClick=${signOut}>Sign out</button><span></span></div>
+      ${del ? html`<form onSubmit=${deleteAccount} style=${{ marginTop: "16px" }}>
+          <label for="d-pw">Password, to delete the account and everything saved with it</label>
+          <input id="d-pw" type="password" autocomplete="current-password" value=${pw} onInput=${(e) => setPw(e.target.value)} />
+          <div class="inline" style=${{ gap: "10px", marginTop: "8px" }}><button class="secondary danger">Delete for good</button>
+            <button type="button" class="link" onClick=${() => setDel(false)}>Cancel</button></div></form>`
+        : html`<button type="button" class="link" style=${{ marginTop: "16px" }} onClick=${() => setDel(true)}>Delete account…</button>`}
+    </aside></div>`;
+}
+
+// Poll a job until it ends; hand back its latest state
+function useJob(id) {
+  const [job, setJob] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    if (!id) { setJob(null); return undefined; }
+    let stop = false, timer = null;
+    const tick = async () => {
+      try {
+        const j = await api("GET", "/api/jobs/" + id);
+        if (stop) return;
+        setJob(j); setErr(null);
+        if (j.status === "done" || j.status === "dead") return;
+      } catch (e) { if (stop) return; setErr(e.message); }
+      timer = setTimeout(tick, 1500);
+    };
+    tick();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [id]);
+  return [job, err];
+}
+
+function JobProgress({ job }) {
+  if (!job || job.status === "done") return null;
+  if (job.status === "dead") return html`<div class="error" role="alert"><b>The job failed:</b> ${job.error || "unknown error"}</div>`;
+  const p = job.progress || 0;
+  return html`<div role="status" style=${{ marginTop: "10px" }}>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(100 * p)}><i style=${{ width: `${Math.max(2, 100 * p)}%` }}></i></div>
+    <p class="caption">${job.status === "queued" ? "Waiting for a worker…" : job.status === "failed" ? `Retrying (attempt ${job.attempts + 1}): ${job.error || ""}` : job.message || "Running…"}
+      ${" "}You can leave this page; the job keeps running and appears under your account.</p></div>`;
+}
+
+function BacktestPanel({ r, simple, shownJob, onSignIn }) {
+  const { me, enabled, status } = useContext(Account);
+  const methodsAll = (status && status.backtest_methods) || [];
+  const maxYears = (status && status.max_years) || 10;
+  const [years, setYears] = useState(Math.min(5, maxYears));
+  const [conf, setConf] = useState(0.99);
+  const [methods, setMethods] = useState({ historical: true, ewma: true, fhs: true });
+  const [id, setId] = useState(shownJob && shownJob.kind === "backtest" ? shownJob.id : null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { if (shownJob && shownJob.kind === "backtest") setId(shownJob.id); }, [shownJob]);
+  const [job, pollErr] = useJob(me ? id : null);
+  if (!enabled) return null;
+  const start = async () => {
+    setErr(null);
+    const chosen = methodsAll.filter((m) => methods[m]);
+    try {
+      const j = await api("POST", "/api/jobs", { kind: "backtest", request: { holdings: holdingsOf(r.input), source: r.input.source, value: r.input.value, years: Number(years), confidence: conf, methods: chosen } });
+      setId(j.id);
+    } catch (e) { setErr(e.message); }
+  };
+  const res = job && job.status === "done" ? job.result : null;
+  const running = job && !["done", "dead"].includes(job.status);
+  const names = res ? Object.keys(res.methods) : [];
+  const colors = ["--s1", "--s2", "--s3", "--s4", "--muted"];
+  return html`<div class="panel">
+    <h3>Long <${T} k="backtest">backtest<//></h3>
+    <p class="caption">${simple ? "Replay many years: every day, forecast the next day's bad-day figure from the year before, then count how often the real loss was worse. Runs in the background."
+      : "Rolling 250-day window, re-estimated every day, over up to " + maxYears + " years; Kupiec and Christoffersen tests and the Basel traffic light per method. Runs as a job on a worker, retried if the worker dies."}</p>
+    ${!me ? html`<p class="caption"><button type="button" class="link" onClick=${onSignIn}>Sign in</button> to run one; jobs are kept under your account.</p>` : html`
+    <div class="row2">
+      <div><label for="b-years">Years tested</label><input id="b-years" type="number" min="2" max=${maxYears} value=${years} onInput=${(e) => setYears(e.target.value)} /></div>
+      <div><label for="b-conf">Confidence</label><select id="b-conf" value=${conf} onChange=${(e) => setConf(Number(e.target.value))}>
+        ${[0.99, 0.975, 0.95].map((c) => html`<option key=${c} value=${c}>${level(c)}%</option>`)}</select></div>
+    </div>
+    <label>Methods</label>
+    <div class="checks">${methodsAll.map((m) => html`<label key=${m}><input type="checkbox" checked=${!!methods[m]} onChange=${(e) => setMethods({ ...methods, [m]: e.target.checked })} />${BT_LABEL[m] || m}</label>`)}</div>
+    <div><button type="button" class="secondary" style=${{ marginTop: "12px" }} disabled=${running} onClick=${start}>${running ? "Running…" : "Run backtest"}</button></div>
+    ${err || pollErr ? html`<div class="error" role="alert" style=${{ marginTop: "10px" }}>${err || pollErr}</div>` : null}
+    <${JobProgress} job=${job} />
+    ${res ? html`<div style=${{ marginTop: "12px" }}>
+      <div class="subhead">${res.input.holdings.map((h) => h.ticker).join(", ")} · ${res.dates[0]} to ${res.dates[res.dates.length - 1]} · ${level(res.input.confidence)}% · ${res.seconds.toFixed(1)} s</div>
+      <${LineChart} dates=${res.dates} height=${220} bars=${{ name: "daily loss", color: css("--line"), values: res.loss.map((v) => v * res.input.value) }}
+        series=${names.map((m, i) => ({ name: BT_LABEL[m] || m, color: css(colors[i % colors.length]), values: res.methods[m].var.map((v) => v * res.input.value) }))}
+        yFormat=${(v) => money(v)} />
+      <div class="scroll" tabIndex="0"><table><thead><tr><th>Method</th><th>Days</th><th><${T} k="breach">Breaches<//></th><th>Rate</th><th>Expected</th>
+          ${simple ? null : html`<th>Kupiec p</th><th>Christoffersen p</th>`}<th>Traffic light</th></tr></thead>
+        <tbody>${names.map((m) => { const s = res.methods[m]; return html`<tr key=${m}><td>${BT_LABEL[m] || m}</td><td>${s.n_obs}</td><td>${s.n_breaches}</td>
+          <td>${pct(s.breach_rate, 2)}</td><td>${pct(1 - res.input.confidence, 1)}</td>
+          ${simple ? null : html`<td>${s.kupiec_p == null ? "–" : s.kupiec_p.toFixed(3)}</td><td>${s.christoffersen_p == null ? "–" : s.christoffersen_p.toFixed(3)}</td>`}
+          <td><span class=${"light " + s.traffic_light}>${s.traffic_light}</span></td></tr>`; })}</tbody></table></div>
+      <p class="caption" style=${{ marginTop: "6px" }}>${simple ? "Close to the expected rate is good; far above means the method underestimated losses."
+        : "p below 0.05 rejects the method at 5%: Kupiec on the breach count, Christoffersen on breaches clustering. Traffic light on the last 250 forecasts."}</p>
+      ${res.notes && res.notes.length ? html`<div class="notes"><p>${res.notes.join(" ")}</p></div>` : null}
+    </div>` : null}`}
+  </div>`;
+}
+
+// Signed-in visitors can run the full set of models as a job, without the public demo's time limit
+function FullAnalysisJob({ r, shownJob, onResult }) {
+  const { me, enabled, demo } = useContext(Account);
+  const [id, setId] = useState(shownJob && shownJob.kind === "analysis" ? shownJob.id : null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { if (shownJob && shownJob.kind === "analysis") setId(shownJob.id); }, [shownJob]);
+  const [job, pollErr] = useJob(me ? id : null);
+  const shown = useRef(null);
+  useEffect(() => { if (job && job.status === "done" && shown.current !== job.id) { shown.current = job.id; onResult(job.result); } }, [job]);
+  if (!enabled || !me || !demo) return null;
+  const start = async () => {
+    setErr(null);
+    try { setId((await api("POST", "/api/jobs", { kind: "analysis", request: { holdings: holdingsOf(r.input), source: r.input.source, value: r.input.value, years: r.input.years } })).id); }
+    catch (e) { setErr(e.message); }
+  };
+  const running = job && !["done", "dead"].includes(job.status);
+  return html`<div class="panel">
+    <h3>All eight models</h3>
+    <p class="caption">The demo answers at once with the fast models. As a background job the GARCH family runs too, at low priority, with no time limit.</p>
+    <button type="button" class="secondary" disabled=${running} onClick=${start}>${running ? "Running…" : "Run all eight as a job"}</button>
+    ${err || pollErr ? html`<div class="error" role="alert" style=${{ marginTop: "10px" }}>${err || pollErr}</div>` : null}
+    <${JobProgress} job=${job} />
+    ${job && job.status === "done" ? html`<p class="caption">Done: the results above now include all eight models.</p>` : null}
+  </div>`;
+}
+
 function App() {
   const [status, setStatus] = useState(null);
   const [examples, setExamples] = useState([]);
@@ -968,7 +1216,22 @@ function App() {
     return () => clearInterval(id);
   }, [live]);
   const demo = status && status.demo;
-  return html`<${Gloss.Provider} value=${gloss}><div>
+  // Phase 26: who is signed in; null until known, and accounts may be off on this server
+  const [me, setMe] = useState(null);
+  const [acctOn, setAcctOn] = useState(false);
+  const [auth, setAuth] = useState(false);
+  const [acctDrawer, setAcctDrawer] = useState(false);
+  const [loadPort, setLoadPort] = useState(null);
+  const [shownJob, setShownJob] = useState(null);
+  useEffect(() => {
+    fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((b) => { if (b) { setAcctOn(true); setMe(b.user); } }).catch(() => {});
+  }, []);
+  const showJob = (j) => {
+    setShownJob({ ...j, at: Date.now() });
+    if (j.kind === "backtest") setTab("risk");
+  };
+  const acct = useMemo(() => ({ me, enabled: acctOn, status: status && status.accounts, demo: !!demo }), [me, acctOn, status, demo]);
+  return html`<${Gloss.Provider} value=${gloss}><${Account.Provider} value=${acct}><div>
     <header>
       <h1>qre · Portfolio risk</h1><span class="sub">How much a portfolio could lose, and why</span>
       <div class="hright">
@@ -976,6 +1239,8 @@ function App() {
           ${[["simple", "Simple"], ["expert", "Expert"]].map(([k, n]) => html`<button key=${k} type="button" aria-pressed=${mode === k} class=${mode === k ? "on" : ""} onClick=${() => setMode(k)}>${n}</button>`)}
         </div>
         <button type="button" class="secondary small" onClick=${() => setDrawer(true)}>Glossary</button>
+        ${!acctOn ? null : me ? html`<button type="button" class="secondary small" aria-haspopup="dialog" onClick=${() => setAcctDrawer(true)}>${me.username} ▾</button>`
+          : html`<button type="button" class="secondary small" onClick=${() => setAuth(true)}>Sign in</button>`}
         ${simple ? null : html`<span class="pill">${status ? status.engine : "connecting…"}</span>`}
       </div>
     </header>
@@ -983,19 +1248,23 @@ function App() {
       : html`Daily closes, updated each trading evening; latest close ${demo.data_to}. Prices do not move during the day. For any ticker, all eight models and live quotes, run it yourself: <a href="https://github.com/shivamsingh-12/risk-engine" target="_blank" rel="noopener">source on GitHub</a>. Not investment advice.`}</div>` : null}
     <div class="layout">
       <${PortfolioForm} status=${status} examples=${examples} onRun=${run} busy=${busy} live=${live} setLive=${setLive} apply=${apply}
-        simple=${simple} narrow=${narrow} hasResult=${!!result} />
+        simple=${simple} narrow=${narrow} hasResult=${!!result} loadPort=${loadPort} onSignIn=${() => setAuth(true)} />
       <div class="main" aria-busy=${busy}>
         ${error ? html`<div class="error" role="alert"><b>Couldn't analyze this portfolio:</b> ${error}</div>` : null}
         ${busy && result ? html`<div class="updating" role="status"><span class="spinner"></span>Updating…</div>` : null}
         ${result ? html`<div class=${busy ? "stale" : ""}><${Results} key=${JSON.stringify({ ...result.input, live: undefined })} r=${result} liveRunning=${liveRunning} onApply=${onApply}
-            status=${status} simple=${simple} tab=${tab} setTab=${setTab} /></div>`
+            status=${status} simple=${simple} tab=${tab} setTab=${setTab} shownJob=${shownJob} onResult=${setResult} onSignIn=${() => setAuth(true)} /></div>`
           : html`<div class="panel empty">${busy || (demo && !error) ? html`<span class="spinner"></span>${demo ? "Loading the first example…" : "Analyzing…"}`
             : html`Enter holdings and weights, then <b>Analyze risk</b>. The bundled six stocks work offline; any other ticker downloads from Yahoo Finance.`}</div>`}
       </div>
     </div>
     ${pop ? html`<${TermPopover} k=${pop.k} anchor=${pop.anchor} onClose=${() => setPop(null)} onAll=${() => { setPop(null); setDrawer(true); }} />` : null}
     ${drawer ? html`<${GlossaryDrawer} onClose=${() => setDrawer(false)} />` : null}
-  </div><//>`;
+    ${auth ? html`<${AuthModal} onClose=${() => setAuth(false)} onDone=${(u) => { setMe(u); setAuth(false); }} />` : null}
+    ${acctDrawer && me ? html`<${AccountDrawer} me=${me} onClose=${() => setAcctDrawer(false)} onLoad=${(p) => setLoadPort({ ...p, at: Date.now() })}
+      onShowJob=${(j) => (j.kind === "analysis" && j.status === "done" ? api("GET", "/api/jobs/" + j.id).then((x) => setResult(x.result)).catch((e) => setError(e.message)) : showJob(j))}
+      onSignedOut=${() => { setMe(null); setAcctDrawer(false); setShownJob(null); }} />` : null}
+  </div><//><//>`;
 }
 
 ReactDOM.createRoot(document.getElementById("root")).render(html`<${App} />`);
