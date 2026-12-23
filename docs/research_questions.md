@@ -34,6 +34,7 @@ Each experiment asks one question. This file lists them with the short answer an
 | 26 | Which construction methods hold up out of sample, does component ES predict where losses come from, and how should 10-day VaR be computed? | Minimum variance yes, mean-variance no; component ES errors of 4 to 10 points against 11 to 42 for capital weights; √10 × an adaptive model | portfolio |
 | 27 | What does each design choice in a streaming risk engine buy? | Incremental updates: up to 717 times faster, drift below 10⁻¹²; lock-free queue: 27 to 53 times the throughput of a mutex; busy-polling: about 60 times lower median latency for one core | streaming |
 | 28 | What does it take to serve the app from a tenth of a CPU core? | Compute what you can ahead (275 s to 3 ms), refuse early instead of queueing (longest wait 22 s against 85 s and growing), and sleep longer when idle (streams 10 times cheaper) | hosted-demo (py) |
+| 29 | Does the redesign get a visitor to the answer, and explain it? | On phones the answer moved from the third screen to the first and the page became a fifth as long; 30 of 31 terms are explained where they appear (none before); every section is one click away; automated accessibility problems 19 to 0 | usability (js) |
 
 **Open questions**
 

@@ -1,0 +1,7 @@
+version,device,answer_ms,words_before_answer,answer_y_px,words_first_screen,numbers_first_screen,page_height_px,terms_shown,terms_explained,terms_unexplained,term_uses,term_uses_explained,a11y_serious,a11y_all,a11y_rules
+before,laptop,187,179,252,351,124,5277,32,0,VaR Expected Shortfall volatility short position weights Confidence levels GARCH drawdown 10-day Filtered historical Diversification ratio ES Parametric EWMA FHS-GARCH GARCH-t Conditional EVT breach Kupiec Clustering p Basel Z2 correlation Ledoit-Wolf P&L tick latency beta Reverse stress test persistence Half-life kurtosis,115,0,19,19,color-contrast label select-name
+before,phone,141,179,1343,100,10,8467,32,0,VaR Expected Shortfall volatility short position weights Confidence levels GARCH drawdown 10-day Filtered historical Diversification ratio ES Parametric EWMA FHS-GARCH GARCH-t Conditional EVT breach Kupiec Clustering p Basel Z2 correlation Ledoit-Wolf P&L tick latency beta Reverse stress test persistence Half-life kurtosis,115,0,15,15,label scrollable-region-focusable select-name
+after (simple),laptop,159,150,280,362,58,1130,10,9,breach,29,18,0,0,
+after (expert),laptop,146,203,321,411,78,1475,31,30,breach,125,56,0,0,
+after (simple),phone,141,65,413,155,30,1829,9,7,weights breach,19,8,0,0,
+after (expert),phone,153,111,566,187,27,2602,29,27,weights breach,110,41,0,0,

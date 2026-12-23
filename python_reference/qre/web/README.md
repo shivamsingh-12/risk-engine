@@ -1,4 +1,4 @@
-**Portfolio risk app (Phases 15 and 20 to 23)**
+**Portfolio risk app (Phases 15 and 20 to 24)**
 
 An interactive page for testing the risk of any portfolio: enter tickers and weights, and it shows tomorrow's VaR
 and Expected Shortfall from all eight engine models and their combination, volatility (realized, EWMA, GARCH),
@@ -36,6 +36,16 @@ Also from Phase 20:
 The page opens at http://127.0.0.1:8000/. Options: `--port`, `--qre-run PATH` (default `build/apps/qre_run`),
 `--cache-dir DIR` (default `runs/cache`). Without a built `qre_run` it falls back to the Python engine, which is
 much slower for the GARCH models, so it defaults to the four fast models in that case.
+
+**Simple and Expert (Phase 24)**
+
+The page opens in Simple mode: a summary in plain English (what a bad day could cost, what the worst past crisis would
+do today, whether the forecasts have held up, which holding carries the most risk), then five tabs: Overview, Risk
+detail, Stress tests, Improve and Live. Expert mode, switched in the header and remembered by the browser, adds the
+model-by-model tables, the statistical tests, 10-day risk and the volatility and tail statistics. Every technical term
+is a button that explains it; the Glossary button lists them all. The ticker box searches company and fund names
+(`tickers.py`). On phones the form folds into one line above the results. Experiment 29 measures the difference, and
+`deploy/ui_check.mjs` checks it in a browser on every commit.
 
 **The public demo (Phase 23)**
 

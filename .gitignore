@@ -15,3 +15,7 @@ __pycache__/
 
 #local scratch
 Claude outputs/
+
+# Phase 24: browser check dependencies (npm install --no-save in deploy/)
+deploy/node_modules/
+deploy/package-lock.json

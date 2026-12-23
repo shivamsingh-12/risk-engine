@@ -1,0 +1,31 @@
+version,device,section,clicks,scroll_px
+before,laptop,stress tests,0,3304
+before,laptop,suggest weights,0,2696
+before,laptop,live stream,0,3120
+before,laptop,backtest,0,1166
+before,laptop,correlations,0,1986
+before,phone,stress tests,0,5841
+before,phone,suggest weights,0,5228
+before,phone,live stream,0,5530
+before,phone,backtest,0,2915
+before,phone,correlations,0,4414
+after (simple),laptop,stress tests,1,35
+after (simple),laptop,suggest weights,1,35
+after (simple),laptop,live stream,1,35
+after (simple),laptop,backtest,1,35
+after (simple),laptop,correlations,1,486
+after (expert),laptop,stress tests,1,35
+after (expert),laptop,suggest weights,1,35
+after (expert),laptop,live stream,1,35
+after (expert),laptop,backtest,1,510
+after (expert),laptop,correlations,1,1330
+after (simple),phone,stress tests,1,35
+after (simple),phone,suggest weights,1,35
+after (simple),phone,live stream,1,35
+after (simple),phone,backtest,1,35
+after (simple),phone,correlations,1,674
+after (expert),phone,stress tests,1,35
+after (expert),phone,suggest weights,1,35
+after (expert),phone,live stream,1,35
+after (expert),phone,backtest,1,545
+after (expert),phone,correlations,1,1568

@@ -210,6 +210,14 @@ def test_baked_examples_are_served_without_the_engine(prices, tmp_path, monkeypa
 
 
 # ---------------------------------------------------------------- over HTTP
+def test_status_lists_offered_tickers_with_names(app, prices):
+    st = app.status()
+    symbols = [t["symbol"] for t in st["tickers"]]
+    assert symbols == prices.tickers == st["demo"]["tickers"]
+    assert {"symbol": "AAPL", "name": "Apple"} in st["tickers"] and all(t["name"] for t in st["tickers"])
+    assert "WBD" not in symbols and "PARA" not in symbols            # one price, and another security's prices
+
+
 def test_http_health_headers_and_hidden_paths(app, url):
     code, h, body = call(url + "/healthz")
     assert code == 200 and json.loads(body) == {"ok": True, "version": "abc123"}
