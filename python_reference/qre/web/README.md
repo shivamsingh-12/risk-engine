@@ -1,4 +1,4 @@
-**Portfolio risk app (Phases 15 and 20 to 26)**
+**Portfolio risk app (Phases 15 and 20 to 28)**
 
 An interactive page for testing the risk of any portfolio: enter tickers and weights, and it shows tomorrow's VaR
 and Expected Shortfall from all eight engine models and their combination, volatility (realized, EWMA, GARCH),
@@ -47,6 +47,19 @@ moves, which held up best in Experiment 30; it needs the VIX, which the stored d
 bundled six stocks do not. Implied volatility is the visitor's own figure, the VIX for SPY, or the holding's EWMA
 volatility; a later phase replaces that with implied volatilities read from option prices (`options_app.py`).
 
+**The guided flow (Phase 28)**
+
+The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved
+portfolio. Then two questions: how much is invested, and how cautious to be (Normal: a 1-in-20 bad day; Cautious: 1 in
+100; Very cautious: the average of the 1-in-100 days); years of history and the models are under "More options".
+Then the results are told one card at a time: your bad day, when it is worse than that, whether markets are calmer or
+rougher than usual, whether the estimate has held up, a past crisis replayed, where the risk comes from, and a calmer
+mix of the same holdings. Each card has one figure, one picture and a short paragraph, and explains its own terms on
+request. Next/Back, the arrow keys or a swipe move between cards; the last one opens the full view below, offers to
+retell the story with the calmer mix, or to start again. A link to a tab (`#overview`, `#risk`, …) opens the full view
+directly. On the demo the presets' results are computed when the image is built, for $100,000, and scaled to the
+visitor's amount, so the first card arrives at once (Experiment 33).
+
 **Accounts and background jobs (Phase 26)**
 
 Signing in is optional. An account saves portfolios by name and runs long work as jobs that keep going after the
@@ -70,7 +83,7 @@ same request twice returns the same job. Experiment 31 kills and freezes workers
 
 **Simple and Expert (Phase 24)**
 
-The page opens in Simple mode: a summary in plain English (what a bad day could cost, what the worst past crisis would
+The full view opens in Simple mode: a summary in plain English (what a bad day could cost, what the worst past crisis would
 do today, whether the forecasts have held up, which holding carries the most risk), then six tabs: Overview, Risk
 detail, Stress tests, Options (Phase 25), Improve and Live. Expert mode, switched in the header and remembered by the browser, adds the
 model-by-model tables, the statistical tests, 10-day risk and the volatility and tail statistics. Every technical term

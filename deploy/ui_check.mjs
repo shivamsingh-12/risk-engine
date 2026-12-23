@@ -3,7 +3,7 @@
 //   cd deploy && npm install --no-save playwright@1.63.0 axe-core@4.14.1 && npx playwright install chromium
 //   node ui_check.mjs http://localhost:8000
 //
-// Checks: the plain-English summary appears on its own, explanations open and close, the tabs switch, the Simple /
+// Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -40,13 +40,45 @@ async function axe(page, label) {
 
 const browser = await chromium.launch();
 // bypassCSP lets the test inject axe-core; the page's own Content-Security-Policy (rightly) forbids inline scripts
-const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, bypassCSP: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, bypassCSP: true, reducedMotion: "reduce" });   // no animations mid-measurement
 const page = await context.newPage();
 const watch = (p) => { p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); }); p.on("pageerror", (e) => errors.push(String(e))); };
 watch(page);
 
-await check("summary appears on its own", async () => {
+// Phase 28: the site opens on a guided flow (portfolio, two settings, a story one card at a time, then the full view)
+await check("the site opens on a choice of portfolio", async () => {
   await page.goto(url);
+  await page.getByRole("heading", { name: /How much could a portfolio lose/ }).waitFor({ timeout: 90000 });
+  const presets = await page.locator(".preset").count();
+  must(presets >= 3, `only ${presets} presets`);
+  return await axe(page, "welcome");
+});
+
+await check("two settings, then a story told one card at a time", async () => {
+  await page.locator(".preset").first().click();
+  await page.getByRole("heading", { name: "Two quick questions" }).waitFor();
+  must(await page.getByRole("radio", { name: /Cautious/ }).first().getAttribute("aria-checked") === "true", "Cautious is not the default");
+  await axe(page, "settings");
+  await page.getByRole("button", { name: "Show me →" }).click();
+  await page.locator(".card").first().waitFor({ timeout: 90000 });
+  must(/\$[\d,]+/.test(await page.locator(".card .big").first().innerText()), "the first card has no dollar figure");
+  await axe(page, "story card");
+  await page.keyboard.press("ArrowRight");
+  await page.getByText("2 of", { exact: false }).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await page.getByText("1 of", { exact: false }).waitFor();
+  let cards = 1;
+  while (await page.getByRole("button", { name: "Next →" }).count()) {
+    await page.getByRole("button", { name: "Next →" }).click();
+    cards++;
+    must(cards < 20, "the story does not end");
+  }
+  must(cards >= 6, `only ${cards} cards`);
+  await page.getByRole("button", { name: "Explore everything →" }).click();
+  return `${cards} cards`;
+});
+
+await check("the story ends in the full view, with the same numbers", async () => {
   const sum = page.getByRole("region", { name: "In plain terms" });
   await sum.waitFor({ timeout: 90000 });
   const text = await sum.innerText();
@@ -143,9 +175,9 @@ await check("an account saves a portfolio and runs a backtest job (Phase 26)", a
 await check("accessibility, desktop", async () => axe(page, "desktop"));
 
 await check("phones see the answer before the form", async () => {
-  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, bypassCSP: true });
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, bypassCSP: true, reducedMotion: "reduce" });
   watch(phone);
-  await phone.goto(url);
+  await phone.goto(url + "#overview");               //a link to a tab skips the guided flow
   const sum = phone.getByRole("region", { name: "In plain terms" });
   await sum.waitFor({ timeout: 90000 });
   const top = (await sum.boundingBox()).y;
@@ -155,6 +187,22 @@ await check("phones see the answer before the form", async () => {
   const note = await axe(phone, "phone");
   await phone.close();
   return `summary at ${Math.round(top)} px; ${note}`;
+});
+
+await check("the story fits a phone", async () => {
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, bypassCSP: true, hasTouch: true, reducedMotion: "reduce" });
+  watch(phone);
+  await phone.goto(url);
+  await phone.locator(".preset").nth(2).click();
+  await phone.getByRole("button", { name: "Show me →" }).click();
+  const big = phone.locator(".card .big").first();
+  await big.waitFor({ timeout: 90000 });
+  const y = (await big.boundingBox()).y;
+  must(y < 600, `the first number is ${Math.round(y)} px down`);
+  must(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "story scrolls sideways");
+  const note = await axe(phone, "phone story");
+  await phone.close();
+  return `number at ${Math.round(y)} px; ${note}`;
 });
 
 await check("no errors in the browser console", async () => { must(!errors.length, errors.slice(0, 3).join(" | ")); });

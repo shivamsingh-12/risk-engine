@@ -364,3 +364,20 @@ def test_deploy_files_agree_with_the_code():
     for path in render.split("paths:")[1].split():
         if path != "-":
             assert os.path.exists(os.path.join(root, path.replace("/**", ""))), path
+
+
+def test_any_amount_shares_the_baked_example_and_is_scaled(prices, tmp_path, monkeypatch, python_engine):
+    """Phase 28: the guided flow asks for the visitor's own amount; the stored example (computed for $100,000) is
+    still used, with only the money fields scaled."""
+    monkeypatch.setattr(demo, "EXAMPLES", demo.EXAMPLES[2:3])
+    monkeypatch.setattr(server, "MODEL_SETS", {**server.MODEL_SETS, "all": server.MODEL_SETS["fast"]})
+    demo.DemoApp(prices=prices).bake(str(tmp_path))
+    app = demo.DemoApp(str(tmp_path), prices=prices)
+    monkeypatch.setattr(runner, "run_risk", None)              # calling the engine now would fail
+    h = app.examples()[0]["holdings"]
+    base = json.loads(app.analyze({"holdings": h, "value": 100000, "confidence": list(demo.CONFIDENCE)}))
+    small = app.analyze({"holdings": h, "value": 2500, "confidence": [0.99, 0.975, 0.95]})
+    small = small if isinstance(small, dict) else json.loads(small)
+    assert small["input"]["value"] == 2500 and base["input"]["value"] == 100000
+    assert small["risk"] == base["risk"] and small["analytics"] == base["analytics"]
+    assert small["latest"]["pnl"] == pytest.approx(base["latest"]["pnl"] * 0.025)

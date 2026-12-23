@@ -1,0 +1,5 @@
+device,view,screens,words_mean,words_max,numbers_mean,numbers_max,terms_mean,terms_max,fit_one_screen,grade_mean,axe_serious
+laptop,story,39,60.9,74,15.8,24,0.3,1,39/39,4.4,0
+laptop,full view (Phase 24),5,268.4,287,71.4,76,2.2,3,0/5,5.5,0
+phone,story,39,60.9,74,15.7,24,0.3,1,39/39,4.4,0
+phone,full view (Phase 24),5,60.0,62,20.0,22,0.0,0,0/5,5.5,0

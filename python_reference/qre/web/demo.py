@@ -64,6 +64,20 @@ EXAMPLES = [
 ]
 
 
+STANDARD_VALUE = 100_000
+CONFIDENCE = (0.99, 0.975, 0.95)       #what the guided flow asks for (Phase 28): its three levels of caution
+
+
+def scale_value(out, value):
+    """An analysis computed for STANDARD_VALUE, as it reads for `value` (only these two fields are in money)."""
+    if isinstance(out, (bytes, str)):
+        out = json.loads(out)
+    out = {**out, "input": {**out["input"], "value": value}}
+    if out.get("latest") and out["latest"].get("pnl") is not None:
+        out["latest"] = {**out["latest"], "pnl": out["latest"]["pnl"] * value / STANDARD_VALUE}
+    return out
+
+
 class Rejected(Exception):
     """A request the server will not serve right now: HTTP status, message, seconds to wait."""
 
@@ -334,7 +348,7 @@ class DemoApp(App):
         return body
 
     def _analysis_request(self, req):
-        r = self._clean(req, years=3, value=100000, confidence=[0.99, 0.975], models="all", combination="equal")
+        r = self._clean(req, years=3, value=STANDARD_VALUE, confidence=list(CONFIDENCE), models="all", combination="equal")
         try:
             r["confidence"] = [round(float(c), 4) for c in r["confidence"]]
         except (TypeError, ValueError):
@@ -345,10 +359,15 @@ class DemoApp(App):
 
     def analyze(self, req):
         r = self._analysis_request(req)
+        #Phase 28: results are fractions of the portfolio, so every value shares one stored result (the baked examples
+        #are computed at STANDARD_VALUE) and only the money fields are scaled for the visitor's own amount
+        value, r["value"] = r["value"], float(STANDARD_VALUE)       #a float, as _clean writes it: the key is its JSON
         if r["models"] == "all" and self.results.get(self.results.key("analyze", r)) is None:
             r["models"] = "fast"
-            return self._cached("analyze-fast", r, self._analyze_fast)
-        return self._cached("analyze", r, super().analyze)
+            out = self._cached("analyze-fast", r, self._analyze_fast)
+        else:
+            out = self._cached("analyze", r, super().analyze)
+        return out if value == STANDARD_VALUE else scale_value(out, value)
 
     def _analyze_fast(self, r):
         out = App.analyze(self, r)
@@ -407,7 +426,14 @@ class DemoApp(App):
             s = self._clean({"holdings": [{"ticker": h["ticker"], "weight": w} for h, w in zip(ex["holdings"], weights)],
                              "value": 100000, "shocks": DEFAULT_SHOCKS},
                             value=100000, shocks=None, horizon_days=10, confidence=0.99, reverse_loss=0.2)
-            for kind, req, b in (("analyze", r, body), ("stress", s, json.dumps(App.stress(self, s)).encode())):
+            jobs = [("analyze", r, body), ("stress", s, json.dumps(App.stress(self, s)).encode())]
+            #Phase 28: the story's "calmer mix" card, exactly as the page asks for it (long-only, two or more holdings)
+            if len(weights) > 1 and all(w > 0 for w in weights):
+                o = self._clean({"holdings": [{"ticker": h["ticker"], "weight": w} for h, w in zip(ex["holdings"], weights)],
+                                 "source": "stored", "years": 3, "method": "min_variance", "min_weight": 0, "max_weight": 1, "gamma": 5},
+                                years=3, method="min_variance", min_weight=0.0, max_weight=1.0, gamma=5.0)
+                jobs.append(("optimize", o, json.dumps(App.optimize(self, o)).encode()))
+            for kind, req, b in jobs:
                 with open(os.path.join(out_dir, ResultCache.key(kind, req) + ".json"), "wb") as fh:
                     fh.write(b)
             print(f"baked {ex['name']} in {time.perf_counter() - t0:.1f} s", flush=True)
