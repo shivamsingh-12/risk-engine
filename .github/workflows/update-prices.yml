@@ -5,6 +5,7 @@ name: Update prices
 on:
   schedule:
     - cron: "17 23 * * 1-5"         #23:17 UTC: 6:17 pm New York in winter, 7:17 pm in summer, after the close
+    - cron: "17 3 * * 2-6"          #03:17 UTC: again late evening, in case the day's close was not published yet
   workflow_dispatch:
 
 permissions:

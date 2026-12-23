@@ -127,6 +127,12 @@ jobs:
         run: docker compose up --build --detach --wait --wait-timeout 180
       - name: Smoke test
         run: python3 deploy/smoke.py http://localhost:8000
+      - name: Use it in a browser (Phase 24)
+        run: |
+          cd deploy
+          npm install --no-save playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+          node ui_check.mjs http://localhost:8000
       - name: Server log
         if: failure()
         run: docker compose logs
