@@ -24,6 +24,7 @@ import re
 import secrets
 import sqlite3
 import threading
+import time
 
 MIGRATIONS = os.path.join(os.path.dirname(__file__), "migrations")
 ADVISORY_LOCK = 72_026_001                      # any constant shared by all servers of this app
@@ -110,6 +111,15 @@ class Database:
                                              "add a new migration instead of editing an old one")
                     continue
                 with self.transaction() as tx:
+                    # check again inside the writing transaction: on SQLite nothing else serializes two processes
+                    # migrating at once, and both may have read "not applied" above (a race CI caught now and then)
+                    tx.execute("SELECT checksum FROM schema_migrations WHERE version = ?", (version,))
+                    row = tx.cur.fetchone()
+                    if row is not None:
+                        if row[0] != checksum:
+                            raise MigrationError(f"migration {version:04d}_{name} was changed after it was applied; "
+                                                 "add a new migration instead of editing an old one")
+                        continue
                     for stmt in _statements(sql):
                         tx.execute(stmt)
                     tx.execute("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
@@ -168,7 +178,16 @@ class SqliteDatabase(Database):
                                 check_same_thread=False)
             c.execute("PRAGMA foreign_keys = ON")
             if self._keep is None:
-                c.execute("PRAGMA journal_mode = WAL")
+                # switching to WAL needs a moment of exclusive access, and SQLite may answer "locked" at once instead
+                # of waiting while another connection is mid-transaction: retry briefly (CI caught 1 run in 40)
+                for attempt in range(100):
+                    try:
+                        c.execute("PRAGMA journal_mode = WAL")
+                        break
+                    except sqlite3.OperationalError as e:
+                        if "locked" not in str(e) or attempt == 99:
+                            raise
+                        time.sleep(0.05)
             self._local.conn = c
         return c
 

@@ -110,6 +110,14 @@ the correlation on calm and on turbulent days (days split by the portfolio's vol
 Kendall's tau and how often both have one of their worst 5% or 10% days on the same day, plus the weighted averages.
 The story's "together" card draws them as a network whose links tighten from calm to rough days.
 
+**How we worked it out, playable (Phase 36)**
+
+Each card's "How we worked it out" panel has a "Play with it" button where it helps: the bad-day card drops the past
+days into a histogram and lets a slider move the line (computed by the WebAssembly kernel on the portfolio's own
+returns), the "worse" card draws 20,000 resampled futures, and the crisis card replays the worst crisis day by day.
+At the "Everything" detail level the panel also shows the formula and the code behind the card. Reduced motion shows
+the finished pictures at once.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

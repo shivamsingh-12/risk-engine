@@ -468,3 +468,27 @@ header { flex-wrap: wrap; }
 .net .nodelabel { font-size: 10px; fill: var(--ink); font-weight: 600; }
 :root[data-motion="reduce"] .net .link { transition: none; }
 @media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .net .link { transition: none; } }
+
+/* Phase 36: playable explainers */
+.card section.how { font-size: 14px; line-height: 1.55; color: var(--muted); background: var(--soft); border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; display: grid; gap: 8px; }
+.card section.how p { margin: 0; }
+.howhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.howhead .howlabel { margin: 0; }
+.playbtn { border: 1px solid var(--s1); background: var(--panel); color: var(--s1); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.playbtn[aria-expanded="true"] { background: var(--s1); color: var(--accent-ink); }
+.play { display: grid; gap: 8px; background: var(--panel); border-radius: 10px; padding: 10px; color: var(--ink); }
+.playsvg { width: 100%; height: auto; max-height: 230px; }
+.playsvg .bin { fill: var(--s1); opacity: .75; }
+.playsvg .bin.bad { fill: var(--bad); opacity: .9; }
+.playsvg .cut { stroke: var(--bad); stroke-width: 1.5; }
+.playsvg .cut.es { stroke-dasharray: 4 3; }
+.playsvg .cutlabel, .playsvg .axislabel { font-size: 9px; fill: var(--muted); }
+.playsvg .path { fill: none; stroke: var(--s1); stroke-width: .8; opacity: .35; }
+.playsvg .path.bad { stroke: var(--bad); opacity: .8; }
+.playsvg .path.dim { opacity: .2; }
+.playsvg .path.now { stroke-width: 2; opacity: 1; }
+.playsvg .base { stroke: var(--line); stroke-dasharray: 2 2; }
+.playsvg .dot { fill: var(--bad); }
+.playslider { display: grid; gap: 4px; font-size: 13.5px; }
+.playslider input { width: 100%; accent-color: var(--s1); min-height: 28px; }
+.card pre.formula, .card pre.code { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; background: var(--panel); color: var(--ink); padding: 10px; border-radius: 8px; overflow-x: auto; }
