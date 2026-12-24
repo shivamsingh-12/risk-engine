@@ -12,7 +12,10 @@ from qre.web.demo import StoredPrices
 def walked(tmp_path_factory):
     sp = StoredPrices()
     path = str(tmp_path_factory.mktemp("ledger") / "forecasts.csv")
-    days = sp.table.dates[-4:]
+    # four fixed evenings on which every sample portfolio has every close: the newest stored rows can be missing a
+    # ticker (CI failed when META had no close for 23 Dec), and on such an evening the ledger rightly skips that one
+    days = [d for d in sp.table.dates if "2026-12-15" <= d <= "2026-12-18"]
+    assert len(days) == 4
     for d in days:
         ledger.update(sp, path, as_of=d)
     return sp, path, days
@@ -73,14 +76,14 @@ def test_forecasts_are_only_written_while_the_next_day_is_unknown():
 
 def test_the_forecast_is_the_apps(walked):
     """The nightly forecast is the eight models averaged with equal weights on the app's three-year window."""
-    sp, _, _ = walked
+    sp, _, days = walked
     name, tickers, w = ledger.portfolios()[2]
-    d, p = ledger.history(sp, tickers, sp.last_date)
+    d, p = ledger.history(sp, tickers, dt.date.fromisoformat(days[-1]))
     f = ledger.forecast(p, w / w.sum(), levels=(0.99,), models=("historical", "parametric"))
     from qre.risk import backtest as bt
     ref = np.mean([bt.forecast_var_es(p, w / w.sum(), len(p), 250, 0.99, m) for m in ("historical", "parametric")], axis=0)
     assert f[0.99] == pytest.approx(tuple(ref), rel=1e-15)
-    assert d[-1] == sp.table.dates[-1]
+    assert d[-1] == days[-1]
 
 
 def test_the_scoreboard_endpoint(walked, monkeypatch, tmp_path):
