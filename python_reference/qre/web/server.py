@@ -3,6 +3,7 @@
     GET  /                 the React front end (static/)
     GET  /api/status       which engine will run, whether yfinance is installed
     GET  /api/examples     preset portfolios
+    GET  /api/scoreboard   the live track record and the 20-year replay (Phase 33)
     POST /api/analyze      {holdings: [{ticker, weight}], years, value, confidence, models, combination, source,
                             refresh, live}
                            -> data notes, engine report (next-day VaR/ES, backtests, forecast series), analytics and
@@ -184,6 +185,15 @@ class App:
                     except data.DataError:
                         pass
         return {"prices": found, "missing": [t for t in tickers if t not in found], "source": source}
+
+    def scoreboard(self):
+        """Phase 33: the live track record (data/ledger/forecasts.csv, checked link by link) and the 20-year replay."""
+        from qre.web import ledger
+        stamp = tuple(os.path.getmtime(p) if os.path.exists(p) else 0 for p in (ledger.LEDGER, ledger.REPLAY))
+        cached = getattr(self, "_scoreboard", None)
+        if cached is None or cached[0] != stamp:
+            cached = self._scoreboard = (stamp, _clean_json(ledger.summary()))
+        return cached[1]
 
     def scenarios(self, req):
         """Phase 31: the daily returns behind a portfolio, for the scenario engine that runs in the browser
@@ -504,6 +514,8 @@ def make_handler(app):
                 return self._send(200, app.status())
             if path == "/api/examples":
                 return self._send(200, app.examples())
+            if path == "/api/scoreboard":
+                return self._send(200, app.scoreboard())
             if backend_mod.is_backend_path(path):
                 return self._backend(path, {})
             if app.public and path.startswith("/stream/"):

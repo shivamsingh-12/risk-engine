@@ -5,7 +5,7 @@
 //
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
-// recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -288,6 +288,20 @@ await check("the weather card forecasts five days from the regime model", async 
   must(chance >= 34 && chance <= 100, `tomorrow's chance ${chance}%`);
   const note = await axe(page, "weather");
   return `${await page.locator(".card h2").innerText()}, ${chance}%; ${note}`;
+});
+
+// Phase 33: the track record opens from the header: the live record's check and the 20-year replay
+await check("the track record shows the replay and an intact record", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Track record" }).click();
+  const dialog = page.getByRole("dialog", { name: "Our track record" });
+  await dialog.locator(".sbrow").first().waitFor({ timeout: 20000 });
+  const rows = await dialog.locator(".sbrow").count();
+  must(rows >= 5, `${rows} replay rows`);
+  must(/Record intact/.test(await dialog.locator(".sb-chain").innerText()), "the record's check did not pass");
+  const note = await axe(page, "track record");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  return `${rows} portfolios replayed; ${note}`;
 });
 
 // Phase 30: holdings come in from a broker's file, a pasted table or a screenshot, read in the browser

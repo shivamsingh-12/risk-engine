@@ -86,6 +86,15 @@ the same deterministic EM in C++ and Python. The result carries `risk.regime` (e
 lasts, today's and the next five days' chances, and the filtered chances for every day), which the story's "Portfolio
 weather" card draws as a forecast and a strip of past regimes.
 
+**Track record (Phase 33)**
+
+`qre.web.ledger` keeps `data/ledger/forecasts.csv`: each trading evening (the "Track record" step of
+`.github/workflows/update-prices.yml`) it settles the previous forecasts with the new closes, then writes tomorrow's
+forecast for each sample portfolio at 95, 97.5 and 99%, only if the stored prices are the latest close. Rows are never
+rewritten; each carries a SHA-256 hash of the row before it (`python -m qre.web.ledger verify`). `GET /api/scoreboard`
+serves the chain check, the live record with Kupiec, Christoffersen and traffic-light results, and the 20-year replay
+(`data/ledger/replay.json`, written by Experiment 38); the header's "Track record" button shows them.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

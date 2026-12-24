@@ -1801,6 +1801,49 @@ function WeatherForecast({ reg }) {
   })}</ol>`;
 }
 
+// ------------------------------------------------------------------ Phase 33: the track record
+// Every trading evening the demo writes down tomorrow's forecast for each sample portfolio before tomorrow's prices
+// exist, and the next evening what happened (data/ledger/forecasts.csv, hash-chained, in git). Beside the live record:
+// the same forecasts replayed over 20 years. /api/scoreboard serves both.
+const LIGHT = { green: "Held up", yellow: "A little optimistic", red: "Too optimistic" };
+function Light({ light, small }) {
+  return html`<span class=${"tl tl-" + light} title=${LIGHT[light] || light}><i aria-hidden="true"></i>${small ? null : LIGHT[light] || light}</span>`;
+}
+function Scoreboard({ caution, onClose }) {
+  const [sb, setSb] = useState(null);
+  const [err, setErr] = useState(null);
+  const [level, setLevel] = useState(CAUTION[caution] ? CAUTION[caution].c : 0.99);
+  useEffect(() => { api("GET", "/api/scoreboard").then(setSb).catch((e) => setErr(e.message)); }, []);
+  const live = sb ? sb.live.filter((x) => Math.abs(x.confidence - level) < 1e-9) : [];
+  const pooled = live.find((x) => x.portfolio === "all samples");
+  const rp = sb && sb.replay ? sb.replay.portfolios.map((p) => ({ name: p.portfolio, ...p.levels.find((l) => Math.abs(l.confidence - level) < 1e-9) })) : [];
+  return html`<${Modal} label="Our track record" onClose=${onClose}>
+    <div class="scoreboard">
+      <p class="caption">Every trading evening we write down tomorrow's bad-day figure for each sample portfolio, before tomorrow's prices exist; the next evening, what happened goes next to it. Nothing is rewritten. A "crossing" is a day that lost more than the figure.</p>
+      <${Segmented} label="Bad day" id="sb-level" value=${String(level)} onChange=${(v) => setLevel(Number(v))}
+        options=${[["0.95", "1 day in 20"], ["0.975", "1 in 40"], ["0.99", "1 in 100"]]} />
+      ${err ? html`<div class="error" role="alert">${err}</div>` : !sb ? html`<p class="caption" role="status"><span class="spinner"></span> Loading…</p>` : html`
+        <section aria-labelledby="sb-live"><h4 id="sb-live">${sb.started ? `Live, since ${sb.started}` : "Live record"}</h4>
+          ${pooled ? html`<p class="sb-head"><b>${pooled.breaches}</b> crossings in ${pooled.days.toLocaleString()} portfolio-days; about ${num(pooled.expected, 1)} expected. <${Light} light=${pooled.traffic_light} /></p>`
+            : html`<p class="caption">${sb.latest_forecast ? `The first forecasts were made from prices to ${sb.latest_forecast}; they are settled the evening after the next close.` : "It starts with the next trading evening's forecast, and fills in one day at a time."}</p>`}
+          ${live.length > 1 ? html`<table class="sbtable"><thead><tr><th>Portfolio</th><th>Days</th><th>Crossings</th><th>Expected</th><th></th></tr></thead>
+            <tbody>${live.filter((x) => x.portfolio !== "all samples").map((x) => html`<tr key=${x.portfolio}><td>${x.portfolio}</td><td>${x.days}</td><td>${x.breaches}</td><td>${num(x.expected, 1)}</td><td><${Light} light=${x.traffic_light} small=${true} /></td></tr>`)}</tbody></table>` : null}
+          <p class="caption sb-chain">${sb.chain.ok ? html`✓ Record intact: ${sb.chain.rows} entries, each sealed with the one before it (SHA-256).` : html`<b>The record failed its check:</b> ${sb.chain.problem}`}</p>
+        </section>
+        ${sb.replay ? html`<section aria-labelledby="sb-replay"><h4 id="sb-replay">The same forecasts, replayed over ${rp[0] ? rp[0].from.slice(0, 4) : ""} to ${rp[0] ? rp[0].to.slice(0, 4) : ""}</h4>
+          <p class="caption">Each square is a calendar year: did the crossings stay within what chance allows?</p>
+          ${rp.map((p) => html`<div class="sbrow" key=${p.name}>
+            <div class="sbname"><b>${p.name}</b><span class="caption">${p.breaches} crossings in ${p.days.toLocaleString()} days (${num(p.expected, 0)} expected)</span></div>
+            <div class=${"sbyears"} role="img" aria-label=${`${p.name}: ` + ["green", "yellow", "red"].map((z) => `${p.years.filter((y) => y.light === z).length} ${LIGHT[z].toLowerCase()} years`).join(", ")}>
+              ${p.years.map((y) => html`<i key=${y.year} class=${"tl-" + y.light} title=${`${y.year}: ${y.breaches} crossings, ${num(y.expected, 1)} expected`}></i>`)}</div>
+          </div>`)}
+          <p class="caption sblegend"><${Light} light="green" /> <${Light} light="yellow" /> <${Light} light="red" /></p>
+          <p class="caption">Replayed by the C++ engine: each day's figure comes only from the 250 days before it. The years it fell behind most often were 2020, 2018 and 2008: sudden shocks after calm spells, which the estimate learns about only as the rough days arrive.</p>
+        </section>` : null}`}
+    </div>
+  <//>`;
+}
+
 // ---- step 3: the story
 function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
@@ -2021,6 +2064,7 @@ function App() {
   const setSettings = (s) => { setSettingsState(s); store.set("qre-settings", JSON.stringify(s)); };
   useEffect(() => applyLook(settings), [settings.theme, settings.motion]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scoreOpen, setScoreOpen] = useState(false);
   //the full view keeps Phase 24's two modes; "Everything" is its Expert mode
   const mode = settings.detail === "all" ? "expert" : "simple";
   const simple = mode === "simple";
@@ -2147,6 +2191,7 @@ function App() {
           ${[["more", "Simple"], ["all", "Expert"]].map(([k, n]) => html`<button key=${k} type="button" aria-pressed=${(settings.detail === "all") === (k === "all")} class=${(settings.detail === "all") === (k === "all") ? "on" : ""}
             onClick=${() => setSettings({ ...settings, detail: k === "all" ? "all" : settings.detail === "all" ? "more" : settings.detail })}>${n}</button>`)}
         </div>`}
+        <button type="button" class="link small" aria-haspopup="dialog" onClick=${() => setScoreOpen(true)}>Track record</button>
         <button type="button" class="secondary small" aria-haspopup="dialog" onClick=${() => setSettingsOpen(true)}>Settings</button>
         ${stage === "dashboard" ? html`<button type="button" class="secondary small" onClick=${() => setDrawer(true)}>Glossary</button>` : null}
         ${!acctOn ? null : me ? html`<button type="button" class="secondary small" aria-haspopup="dialog" onClick=${() => setAcctDrawer(true)}>${me.username} ▾</button>`
@@ -2184,6 +2229,7 @@ function App() {
     </div>`}
     ${pop ? html`<${TermPopover} k=${pop.k} anchor=${pop.anchor} onClose=${() => setPop(null)} onAll=${() => { setPop(null); setDrawer(true); }} />` : null}
     ${drawer ? html`<${GlossaryDrawer} onClose=${() => setDrawer(false)} />` : null}
+    ${scoreOpen ? html`<${Scoreboard} caution=${plan.caution} onClose=${() => setScoreOpen(false)} />` : null}
     ${settingsOpen ? html`<${SettingsDrawer} settings=${settings} setSettings=${(s) => { setSettings(s); setPlanState((p) => ({ ...p, value: s.value, caution: s.caution })); }}
       onClose=${() => setSettingsOpen(false)}
       onForget=${() => { store.set("qre-settings", "{}"); store.set("qre-last", "null"); store.set("qre-mode", ""); setSettingsState({ ...DEFAULT_SETTINGS }); setLast(null);
