@@ -6,7 +6,8 @@
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
 // recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the factor
-// breakdown (Phase 34), the link network (Phase 35), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// breakdown (Phase 34), the link network (Phase 35), the playable
+// explainers (Phase 36), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -320,6 +321,22 @@ await check("the link network shows calm and rough days", async () => {
   must((await page.locator("svg.net line.link").count()) >= 1, "no links drawn");
   const note = await axe(page, "network");
   return `${calm.replace(/^Links between holdings on /, "")} → ${rough.replace(/^Links between holdings on /, "")}; ${note}`;
+});
+
+// Phase 36: "How we worked it out" can be played with: the days drop into a histogram and a slider moves the line
+await check("the explainer drops the days in and moves the line", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("button", { name: "▸ Play with it" }).click();
+  const text = page.locator(".play p[aria-live]");
+  await text.waitFor({ timeout: 10000 });
+  const a = await text.innerText();
+  await page.locator(".play input[type=range]").fill("0.95");
+  const b = await text.innerText();
+  must(a !== b && /past days lost more than the line/.test(b), `sentence ${b}`);
+  const note = await axe(page, "explainer");
+  return `${b.split(",")[0]}; ${note}`;
 });
 
 // Phase 33: the track record opens from the header: the live record's check and the 20-year replay

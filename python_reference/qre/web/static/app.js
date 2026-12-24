@@ -1899,6 +1899,133 @@ function LinkNetwork({ dep, assets }) {
   </div>`;
 }
 
+// ------------------------------------------------------------------ Phase 36: how we worked it out, playable
+// Each explainer runs on the visitor's device: the histogram's line comes from the same C++ kernel as the sliders
+// (compiled to WebAssembly, on the portfolio's own daily returns), the futures are resampled from those days, and the
+// crisis replay walks the engine's stress path day by day. Every one has three layers: plain words, the formula,
+// and the code that computes it.
+function seeded(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+
+function useMotion() { return !reduceMotion(); }
+
+function HistogramPlay({ returns, value, c0, es }) {
+  const [c, setC] = useState(c0);
+  const [shown, setShown] = useState(useMotion() ? 0 : returns.length);
+  const [eng, setEng] = useState(null);
+  useEffect(() => { loadEngine().then((e) => setEng(e.bind(Float64Array.from(returns), returns.length, 1))).catch(() => setEng(false)); }, [returns]);
+  useEffect(() => {
+    if (shown >= returns.length) return undefined;
+    const step = Math.max(1, Math.ceil(returns.length / 90));       // about 1.5 s at 60 frames a second
+    const id = requestAnimationFrame(() => setShown((k) => Math.min(returns.length, k + step)));
+    return () => cancelAnimationFrame(id);
+  }, [shown, returns.length]);
+  const losses = useMemo(() => returns.map((x) => -x), [returns]);      // gains on the left, losses on the right
+  const lo = Math.min(...losses), hi = Math.max(...losses), nb = 40, wbin = (hi - lo) / nb || 1;
+  const counts = new Array(nb).fill(0);
+  for (let t = 0; t < shown; t++) counts[Math.min(nb - 1, Math.floor((losses[t] - lo) / wbin))]++;
+  const full = eng ? eng.risk(Float64Array.of(1), c, 1) : null;     // same kernel, one "holding": the portfolio
+  const v = full ? full.var : null;
+  const cutX = v;
+  const past = v != null ? returns.filter((x) => -x >= v).length : 0;
+  const maxC = Math.max(...counts, 1), W = 320, H = 120;
+  const X = (x) => ((x - lo) / (hi - lo)) * W;
+  return html`<div class="play">
+    <svg viewBox=${`0 0 ${W} ${H + 18}`} class="playsvg" role="img" aria-label=${`${shown} of ${returns.length} past days; ${past} of them lost more than the line`}>
+      ${counts.map((k, i) => { const x0 = lo + i * wbin; const bad = cutX != null && x0 >= cutX - 1e-12;
+        return html`<rect key=${i} x=${(i * W) / nb + 0.5} y=${H - (H * k) / maxC} width=${W / nb - 1} height=${(H * k) / maxC} class=${bad ? "bin bad" : "bin"} />`; })}
+      ${cutX != null && shown >= returns.length ? html`<line x1=${X(cutX)} x2=${X(cutX)} y1="0" y2=${H} class="cut" />
+        ${es ? html`<line x1=${X(full.es)} x2=${X(full.es)} y1="10" y2=${H} class="cut es" />` : null}
+        <text x=${X(cutX) + 4} y="12" class="cutlabel">line</text>` : null}
+      <text x="0" y=${H + 14} class="axislabel">gains</text><text x=${W} y=${H + 14} text-anchor="end" class="axislabel">losses: ${pct(hi, 0)} of the money</text>
+    </svg>
+    ${shown < returns.length ? html`<p class="caption" aria-live="polite">Dropping in day ${shown.toLocaleString()} of ${returns.length.toLocaleString()}…</p>` : html`
+      <label class="playslider"><span>How rare is a bad day? <b>1 in ${oneIn(c)}</b></span>
+        <input type="range" min="0.9" max="0.995" step="0.005" value=${c} aria-valuetext=${`1 day in ${oneIn(c)}`} onInput=${(e) => setC(Number(e.target.value))} /></label>
+      <p aria-live="polite">${past} of the ${returns.length.toLocaleString()} past days lost more than the line, so on this past alone a ${oneIn(c) >= 100 ? "very " : ""}bad day loses <b>${v != null ? money(v * value) : "…"}</b>${es && full ? html`; the days past it lost <b>${money(full.es * value)}</b> on average (dashed line)` : null}.</p>
+      <button type="button" class="link small" onClick=${() => setShown(0)}>Drop the days in again</button>`}
+  </div>`;
+}
+
+function FanPlay({ returns, value, c }) {
+  const [h, setH] = useState(20);
+  const paths = useMemo(() => {
+    const rnd = seeded(36), out = [];
+    for (let p = 0; p < 20000; p++) {                 // Experiment 41: 2,000 paths left the 1-in-100 figure 13% off
+      let v = 1; const path = [1];
+      for (let d = 0; d < 60; d++) { v *= 1 + returns[Math.floor(rnd() * returns.length)]; path.push(v); }
+      out.push(path);
+    }
+    return out;
+  }, [returns]);
+  const ends = paths.map((p) => p[h]).sort((a, b) => a - b);
+  const k = Math.floor((1 - c) * ends.length), cut = ends[k];
+  const shown = paths.slice(0, 80), W = 320, H = 140;
+  const all = shown.flatMap((p) => p.slice(0, h + 1));
+  const lo = Math.min(...all, cut), hi = Math.max(...all);
+  const X = (d) => (d / h) * W, Y = (v) => H - ((v - lo) / (hi - lo || 1)) * H;
+  return html`<div class="play">
+    <svg viewBox=${`0 0 ${W} ${H}`} class="playsvg" role="img" aria-label=${`80 of 20,000 possible next ${h} days; in 1 of ${oneIn(c)} the portfolio ends below ${money((cut - 1) * value)}`}>
+      <line x1="0" x2=${W} y1=${Y(1)} y2=${Y(1)} class="base" />
+      ${shown.map((p, i) => html`<polyline key=${i} class=${p[h] <= cut ? "path bad" : "path"} points=${p.slice(0, h + 1).map((v, d) => `${X(d).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")} />`)}
+      <line x1="0" x2=${W} y1=${Y(cut)} y2=${Y(cut)} class="cut" />
+    </svg>
+    <label class="playslider"><span>How far ahead? <b>${h} trading day${h > 1 ? "s" : ""}</b></span>
+      <input type="range" min="1" max="60" step="1" value=${h} aria-valuetext=${`${h} trading days`} onInput=${(e) => setH(Number(e.target.value))} /></label>
+    <p aria-live="polite">We built 20,000 possible next ${h} days by drawing past days at random, in any order. In 1 of ${oneIn(c)} of them the portfolio ends at least <b>${money((1 - cut) * value)}</b> down (the red lines).</p>
+  </div>`;
+}
+
+function CrisisPlay({ scen, value }) {
+  const path = scen.value;
+  const [d, setD] = useState(useMotion() ? 0 : path.length - 1);
+  const [playing, setPlaying] = useState(useMotion());
+  useEffect(() => {
+    if (!playing) return undefined;
+    if (d >= path.length - 1) { setPlaying(false); return undefined; }
+    const id = setTimeout(() => setD((k) => Math.min(path.length - 1, k + Math.max(1, Math.ceil(path.length / 120)))), 16);
+    return () => clearTimeout(id);
+  }, [d, playing]);
+  const lo = Math.min(...path), hi = Math.max(...path), W = 320, H = 120;
+  const X = (i) => (i / (path.length - 1)) * W, Y = (v) => H - ((v - lo) / (hi - lo || 1)) * H;
+  const peak = Math.max(...path.slice(0, d + 1));
+  return html`<div class="play">
+    <svg viewBox=${`0 0 ${W} ${H}`} class="playsvg" role="img" aria-label=${`${scen.name}, day ${d + 1} of ${path.length}: ${money((path[d] - 1) * value)}`}>
+      <polyline class="path dim" points=${path.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")} />
+      <polyline class="path now" points=${path.slice(0, d + 1).map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")} />
+      <circle cx=${X(d)} cy=${Y(path[d])} r="4" class="dot" />
+    </svg>
+    <label class="playslider"><span>${scen.name}: <b>${scen.path_dates ? scen.path_dates[d] : `day ${d + 1}`}</b> (day ${d + 1} of ${path.length})</span>
+      <input type="range" min="0" max=${path.length - 1} step="1" value=${d} aria-valuetext=${`day ${d + 1}`} onInput=${(e) => { setPlaying(false); setD(Number(e.target.value)); }} /></label>
+    <p aria-live="polite">${money(Math.abs(path[d] - 1) * value)} ${path[d] >= 1 ? "up" : "down"} so far; ${money((peak - path[d]) * value)} below the best point before it. Held to the end: <b>${money(Math.abs(path[path.length - 1] - 1) * value)} ${path[path.length - 1] >= 1 ? "up" : "lost"}</b>.</p>
+    <button type="button" class="link small" onClick=${() => { setD(0); setPlaying(true); }}>Play it from the start</button>
+  </div>`;
+}
+
+const FORMULA = {
+  bad: "Portfolio return on day t: r_t = Σ w_i r_i,t\nBad-day line (VaR) at confidence c: the loss L = −r exceeded on a share 1 − c of days\nVaR_c = −Q_{1−c}(r), Q by linear interpolation between sorted returns\nThe story's figure averages eight such estimates, from past days, normal and t distributions, EWMA and GARCH volatility.",
+  worse: "Expected Shortfall (the average past the line): ES_c = E[L | L ≥ VaR_c]\nOver h days, bootstrap: draw h past days with replacement, value = Π (1 + r), repeat 20,000 times; the (1 − c) quantile of the ends.",
+  crisis: "Replay with today's weights w, held without trading: V_t = (1 − Σ w_i) + Σ w_i Π_{s≤t} (1 + r_i,s)\nA holding too young for the crisis moves as its beta times the market that day\nDrawdown_t = 1 − V_t / max_{s≤t} V_s",
+};
+const CODE = {
+  bad: "// cpp/include/qre/kernel/scenario.hpp (the same code runs here, as WebAssembly)\nconst double h = (T - 1) * confidence;\nconst int lo = (int)h;\nconst double a = select(scratch, T, lo);          // lo-th smallest loss\ndouble b = a; /* … the next one up … */\nconst double var = a + (h - lo) * (b - a);",
+  worse: "// the futures (static/app.js, FanPlay)\nfor (p = 0; p < 20000; p++) {\n  v = 1;\n  for (d = 0; d < h; d++) v *= 1 + returns[floor(rnd() * returns.length)];\n  ends.push(v);\n}\nends.sort(); cut = ends[floor((1 - c) * ends.length)];",
+  crisis: "# python_reference/qre/risk/stress.py, replay()\ngrowth = np.vstack([np.ones(r.shape[1]), np.cumprod(1.0 + r, axis=0)])\nvalue = 1.0 - w.sum() + growth @ w      # weights not summing to 1: the rest is cash\npeak = np.maximum.accumulate(value)\nmax_drawdown = (1.0 - value / peak).max()",
+};
+
+function HowPanel({ card, detail }) {
+  const [layer, setLayer] = useState("plain");
+  const [play, setPlay] = useState(false);
+  const has = !!card.play;
+  return html`<section class="how" aria-label="How we worked it out">
+    <div class="howhead"><span class="howlabel">How we worked it out</span>
+      ${has ? html`<button type="button" class="playbtn" aria-expanded=${play} onClick=${() => setPlay(!play)}>${play ? "Hide" : "▸ Play with it"}</button>` : null}</div>
+    ${has && play ? card.play : null}
+    ${detail === "all" && FORMULA[card.key] ? html`<${Segmented} label="Show" id=${"layer-" + card.key} value=${layer} onChange=${setLayer}
+        options=${[["plain", "In plain words"], ["formula", "The formula"], ["code", "The code"]]} />` : null}
+    ${layer === "plain" || detail !== "all" ? html`<p>${card.how}</p>` : layer === "formula" ? html`<pre class="formula">${FORMULA[card.key]}</pre>` : html`<pre class="code">${CODE[card.key]}</pre>`}
+  </section>`;
+}
+
 // ---- step 3: the story
 function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
@@ -1927,6 +2054,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       ? html`About 1 trading day in 100 is a very bad one. On those days this portfolio would lose <b>${money(head * value)}</b> on average. Every bar below is how many past days ended with that gain or loss; the red ones are the days past the bad-day line.`
       : html`On ${oneIn(c) - 1} trading days out of ${oneIn(c)}, this portfolio should lose less than <b>${money(head * value)}</b>. Every bar below is how many past days ended with that gain or loss; the red ones crossed the line.`,
     picture: html`<${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} />`, terms: ["var", "confidence"],
+    play: html`<${HistogramPlay} returns=${returns} value=${value} c0=${c} es=${!!cfg.es} />`,
     how: `We looked at the last ${nDays.toLocaleString()} trading days of these holdings together. ${nModels} different methods each estimate the next day's loss from them, in their own way, and we combine their answers so no single method's blind spot decides.`,
     tech: `Combined ${level(c)}% ${cfg.es ? "Expected Shortfall" : "VaR"}, equal-weight average of ${r.risk.models.map((m) => MODEL_LABEL[m] || m).join(", ")}; ${nDays} daily returns, ${r.data.start} to ${r.data.end}.` });
 
@@ -1939,6 +2067,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
     picture: html`<div><${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} zoomTail=${true} />
       <ul class="days">${worstDays.map((d) => html`<li key=${d.date}><span>${d.date}</span><b class="neg">−${money(-d.return * value)}</b></li>`)}</ul></div>`,
     terms: ["es", "tails"],
+    play: html`<${FanPlay} returns=${returns} value=${value} c=${c} />`,
     how: "We take every past day that lost more than the line and average those losses, in each method, then combine them. It answers: if it's a bad day, how bad?",
     tech: `ES ${level(c)}% = mean loss beyond VaR ${level(c)}%; combined ES ${pct(main.es, 2)} against VaR ${pct(main.var, 2)} (ratio ${num(main.es / main.var, 2)}).` });
 
@@ -1963,7 +2092,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       text: html`Markets move between moods. For this portfolio, a <b>stormy</b> spell swings about ${pct(storm.vol_annual, 0)} a year and usually lasts ${stormDays > 0 ? `about ${stormDays} trading days` : "a while"}; a <b>calm</b> one swings about ${pct(calm.vol_annual, 0)}, so a stormy day's moves are about ${num(storm.vol / calm.vol, 1)} times as big. When the forecast turns stormy, expect the bad-day figure to rise.`,
       picture: html`<div class="wx-card"><div class="wx-now"><${WeatherIcon} kind=${wxOf(st)} size=${84} /></div>
         <${WeatherForecast} reg=${reg} /><${RegimeStrip} reg=${reg} /></div>`, terms: ["regime", "volatility"],
-      how: `We let the computer find ${reg.k} kinds of days hidden in the last ${reg.path.dates.length.toLocaleString()} daily moves, each with its own typical size of swings, and how often one kind turns into another. Today's mix of clues gives the chances for tomorrow, and the chances fade towards the long-run average the further ahead we look.`,
+      how: `We looked at the last ${reg.path.dates.length.toLocaleString()} daily moves. The computer found ${reg.k} kinds of days in them: some calm, some wild. It also learned how often one kind turns into another. The last few days give the odds for tomorrow. Further ahead, the odds drift back to normal.`,
       tech: `Gaussian hidden Markov model, ${reg.k} regimes (lower BIC of 2 and 3), Baum-Welch EM in ${reg.iterations} iterations, log-likelihood ${num(reg.loglik, 1)}; filtered P(regime | data to ${reg.path.dates[reg.path.dates.length - 1]}); ${level(c)}% VaR of the next-day mixture ${pct(mixVar, 2)}.` });
   }
 
@@ -1988,6 +2117,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       numberNote: `${worst.name}, ${worst.from.slice(0, 7)} to ${worst.to.slice(0, 7)}`,
       text: html`Bad days pass; crises last months. Replaying the ${worst.name} on today's holdings loses <b>${money(-worst.total_return * value)}</b>, ${num(-worst.total_return / main.var, 0)} bad days' worth, held through without selling.`,
       picture: html`<${Bars} rows=${rows} value=${value} />`, terms: ["stress", "drawdown"],
+      play: worst.value && worst.value.length > 2 ? html`<${CrisisPlay} scen=${worst} value=${value} />` : null,
       how: "We took how each holding actually moved from the start of the crisis to its low point, and applied those moves to today's amounts. A holding too young for that crisis is stood in for by a similar fund.",
       tech: `${scen.length} historical scenarios; worst: ${worst.name} ${worst.from} to ${worst.to}, total return ${pct(worst.total_return, 1)} with today's weights.` });
   }
@@ -2023,7 +2153,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
         ? html`It also leans on <b>${tilt.label}</b> (${pct(tilt.share, 0)} of the swings${carrier(tilt.factor) ? html`, mostly through ${carrier(tilt.factor)}` : null}). `
         : html`Its tilt towards <b>${tilt.label}</b>${carrier(tilt.factor) ? html` (mostly ${carrier(tilt.factor)})` : null} offsets about ${pct(-tilt.share, 0)} of the swings, because those tend to hold up when the rest falls. `) : null}${pct(fr.specific_share, 0)} is down to the holdings themselves: news about one company, not the market.`,
       picture: html`<${FactorBars} fr=${fr} />`, terms: ["factor", "beta"],
-      how: `We compared each day's move of the portfolio over the last ${fr.days.toLocaleString()} days with the day's moves of ten simple yardsticks: the stock market, small companies, interest rates, company credit, markets abroad, gold, and tech, bank, oil and defensive stocks against the market. How strongly the portfolio follows each, and how much each swings, gives its share of the risk.`,
+      how: `We took the last ${fr.days.toLocaleString()} days. Each day, we set the portfolio's move next to the moves of ten yardsticks. Some are broad, like the stock market, gold or interest rates. Others are kinds of stocks, like tech or banks. We see how closely the portfolio follows each one. That, and how much each one swings, gives its share of the risk.`,
       tech: `OLS on ${fr.factors.length} ETF factors (market SPY, small IWM−SPY, rates IEF, credit HYG−IEF, abroad EFA−SPY, gold GLD, sector spreads vs SPY), ${fr.days} days, R² ${num(fr.r2, 2)}; sequential split (each factor orthogonalized on the ones before it, market first; shares β_k² var(g_k) + residual variance, exact; market β = one-factor β).` });
   }
 
@@ -2055,7 +2185,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       text: html`Keeping the same holdings but changing how much goes into each would have made the portfolio ${pct(cut, 0)} less jumpy over the last ${Math.round(opt.window_days / 252)} years. This is the lowest-swing mix, not advice: it says nothing about returns.`,
       picture: html`<${Bars} unit="pct" rows=${opt.tickers.map((t, i) => ({ k: `${t}: ${pct(opt.current.weights[i], 0)} →`, v: opt.suggested.weights[i] }))} />`,
       terms: ["min_variance", "volatility"], apply: { tickers: opt.tickers, weights: opt.suggested.weights },
-      how: "We tried every way of splitting the money between these same holdings (no borrowing, no short positions) and kept the one whose day-to-day swings would have been smallest.",
+      how: "We tried every way to split the money between the same holdings. No borrowing, and no betting on a fall. Then we kept the split whose daily ups and downs would have been smallest.",
       tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
   //"Just the gist": the four cards that matter most
@@ -2070,7 +2200,7 @@ function StoryCard({ card, detail }) {
     ${card.number != null ? html`<div class="big"><span class=${card.numberClass || ""}>${fmt(n)}</span><small>${card.numberNote}</small></div>` : null}
     <p class="story-text">${card.text}</p>
     <div class="picture">${card.picture}</div>
-    ${detail !== "gist" && card.how ? html`<p class="how"><span class="howlabel">How we worked it out</span> ${card.how}</p>` : null}
+    ${detail !== "gist" && card.how ? html`<${HowPanel} card=${card} detail=${detail} />` : null}
     ${detail === "all" && card.tech ? html`<p class="tech">${card.tech}</p>` : null}
     <${Explain} terms=${card.terms} />
   </article>`;
