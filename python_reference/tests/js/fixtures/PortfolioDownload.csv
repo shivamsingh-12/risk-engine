@@ -1,0 +1,13 @@
+Account Summary
+Account,Net Account Value,Total Gain $,Total Gain %,Day's Gain Unrealized $,Day's Gain Unrealized %,Available For Withdrawal,Cash Purchasing Power
+Brokerage -1234,"24,880.10","3,211.40",14.82,52.10,0.21,"2,010.00","2,010.00"
+
+View Summary - All Positions
+Symbol,Last Price $,Change $,Change %,Quantity,Price Paid $,Day's Gain $,Total Gain $,Total Gain %,Value $
+NVDA,182.40,1.25,0.69,60,95.10,75.00,5238.00,91.80,10944.00
+XOM,118.20,-0.40,-0.34,50,104.00,-20.00,710.00,13.65,5910.00
+KO,70.15,0.10,0.14,85,61.50,8.50,735.25,14.07,5962.75
+CASH,,,,,,,,,2063.35
+TOTAL,,,,,,63.50,6683.25,,24880.10
+
+Generated at Dec 22 2026 05:10 PM ET

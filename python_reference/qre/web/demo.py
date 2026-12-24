@@ -37,7 +37,7 @@ import numpy as np
 
 from qre.data import hardening as hd
 from qre.web import data, streaming, tickers
-from qre.web.server import App
+from qre.web.server import App, MAX_QUOTES
 
 MAX_HOLDINGS = 10
 MIN_DAYS = 500                   # a ticker needs prices on 90% of the last this-many rows to be offered
@@ -300,7 +300,7 @@ class DemoApp(App):
         st = super().status()
         return {"engine": st["engine"], "yfinance": False, "default_models": "all",
                 "stream": {"available": st["stream"]["available"]}, "tickers": tickers.listing(self.prices.tickers),
-                "accounts": st["accounts"],
+                "accounts": st["accounts"], "ocr": st["ocr"],
                 "demo": {"data_to": self.prices.last_date.isoformat(), "tickers": self.prices.tickers,
                          "max_holdings": MAX_HOLDINGS, "max_years": MAX_YEARS, "stream_seconds": STREAM_S,
                          "stream_rate": STREAM_RATE, "version": self.version[:12]}}
@@ -387,6 +387,14 @@ class DemoApp(App):
         out["data"]["notes"].append("This small demo server runs the four fast models for portfolios you enter. The "
                                     "examples show all eight; to run them on anything, use the app on your own computer.")
         return out
+
+    def latest_prices(self, req):
+        """Phase 30: latest stored closes, for imported share counts. Only the stored prices exist here."""
+        raw = req.get("tickers")
+        if not isinstance(raw, list) or not raw or len(raw) > MAX_QUOTES:
+            raise data.DataError(f"send a list of 1 to {MAX_QUOTES} tickers")
+        r = {"tickers": sorted({str(t).strip().upper()[:12] for t in raw if str(t).strip()}), "source": "stored"}
+        return self._cached("quotes", r, super().latest_prices)
 
     def stress(self, req):
         r = self._clean(req, value=100000, shocks=None, horizon_days=10, confidence=0.99, reverse_loss=0.2)

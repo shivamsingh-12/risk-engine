@@ -39,5 +39,6 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 31 | Do background jobs survive workers that crash? | job-durability | py |
 | 33 | Does telling the results as a story show less at once, without leaving anything out? | guided-flow | js |
 | 34 | Can a first-time visitor see their first number in under a minute? | pitch-check | js |
+| 35 | Can people bring their holdings in instead of typing them? | import-check | js |
 
 Every experiment is its own executable, built into `build/experiments/`. Run one from the repo root and it rewrites its `results/` folder. `docs/research_questions.md` lists the question each one asks and the short answer.

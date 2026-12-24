@@ -42,6 +42,11 @@ from qre.web import streaming
 from qre.web import stress as stress_app
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+
+
+def ocr_installed():
+    """Phase 30: the screenshot reader is downloaded by tools/fetch_ocr.py (the Docker build runs it)."""
+    return os.path.isfile(os.path.join(STATIC, "vendor", "ocr", "tesseract.min.js"))
 EXAMPLES = [
     {"name": "Bundled six stocks (offline)", "source": "bundled",
      "holdings": [{"ticker": t, "weight": 1} for t in ("AAPL", "CAT", "JNJ", "JPM", "PG", "XOM")]},
@@ -54,6 +59,7 @@ EXAMPLES = [
     {"name": "All-in on one stock", "source": "yahoo", "holdings": [{"ticker": "TSLA", "weight": 1}]},
 ]
 MAX_GROSS = 5.0                    # longs plus shorts, as a multiple of capital
+MAX_QUOTES = 100                   # Phase 30: an imported portfolio can be larger than what is analyzed
 MODEL_SETS = {"all": runner.ALL_MODELS, "fast": runner.FAST_MODELS}
 
 
@@ -96,7 +102,8 @@ class App:
         known = [t for t in tickers.NAMES if t != "PARA"]           # suggestions; Yahoo takes any other ticker
         return {"engine": "C++ (qre_run)" if exe else "Python reference", "qre_run": exe, "yfinance": yf,
                 "default_models": "all" if exe else "fast", "stream": self._stream_status(),
-                "tickers": tickers.listing(sorted(known)), "accounts": self.backend.status() if self.backend else None}
+                "tickers": tickers.listing(sorted(known)), "accounts": self.backend.status() if self.backend else None,
+                "ocr": ocr_installed()}
 
     def _stream_status(self):
         return self.streams.status()
@@ -134,6 +141,48 @@ class App:
             raise data.DataError(f"gross exposure (longs plus shorts) is {sum(abs(x) for x in w):.0%} of capital; "
                                  f"the limit is {MAX_GROSS:.0%}")
         return tickers, w
+
+    def latest_prices(self, req):
+        """Phase 30: the latest close of each ticker, so an imported share count can be turned into an amount.
+        Tickers without prices are listed under "missing" instead of failing the whole request."""
+        raw = req.get("tickers")
+        if not isinstance(raw, list) or not raw:
+            raise data.DataError("send a list of tickers")
+        if len(raw) > MAX_QUOTES:
+            raise data.DataError(f"at most {MAX_QUOTES} tickers")
+        seen, tickers = set(), []
+        for t in raw:                                  # duplicates are fine here; invalid symbols are reported as missing
+            t = str(t).strip().upper()
+            if t and t not in seen:
+                seen.add(t)
+                tickers.append(t)
+        source = req.get("source", "yahoo")
+        if source not in self.fetchers:
+            raise data.DataError(f"unknown data source '{source}'")
+        fetcher = self.fetchers[source]
+        today = dt.date.today()
+        start, end = (today - dt.timedelta(days=21)).isoformat(), (today + dt.timedelta(days=1)).isoformat()
+        valid = [t for t in tickers if data.TICKER_RE.match(t)]
+        found = {}
+
+        def take(ts):
+            dates, ticks, prices = fetcher(ts, start, end)
+            prices = np.asarray(prices, dtype=float)
+            for j, t in enumerate(ticks):
+                col = prices[:, j] if prices.ndim == 2 and len(prices) else np.array([])
+                ok = np.flatnonzero(np.isfinite(col) & (col > 0))
+                if len(ok):
+                    found[t] = {"price": float(col[ok[-1]]), "date": dates[ok[-1]]}
+        if valid:
+            try:
+                take(valid)
+            except data.DataError:
+                for t in valid:                        # one by one, to tell which ones have no prices
+                    try:
+                        take([t])
+                    except data.DataError:
+                        pass
+        return {"prices": found, "missing": [t for t in tickers if t not in found], "source": source}
 
     @staticmethod
     def _value(req):
@@ -363,7 +412,8 @@ class App:
         return _clean_json(out)
 
 
-CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'{ws}; "
+#'wasm-unsafe-eval' lets the screenshot reader (Phase 30) compile its WebAssembly; it does not allow eval() of scripts
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'{ws}; "
        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
@@ -372,6 +422,7 @@ def make_handler(app):
     headers = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
                "Content-Security-Policy": CSP.format(ws="" if app.public else " ws://127.0.0.1:*")}
     routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize, "/api/options": app.options,
+              "/api/quotes": app.latest_prices,
               "/api/stream/start": app.stream_start, "/api/stream/stop": app.stream_stop}
 
     class Handler(BaseHTTPRequestHandler):

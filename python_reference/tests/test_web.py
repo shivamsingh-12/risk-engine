@@ -498,3 +498,26 @@ def test_options_on_bundled_data_without_vix(tmp_path, monkeypatch):
                      ([{"underlying": "AAPL", "kind": "put", "days": "x"}], "must be numbers"), ([{"underlying": "AAPL", "kind": "put"}] * 9, "at most 8")):
         with pytest.raises(data.DataError, match=msg):
             app.options({**req, "options": bad})
+
+
+def test_quotes_give_the_latest_price_and_list_what_is_missing(tmp_path, monkeypatch):
+    """Phase 30: imported share counts become amounts with the latest close; unknown tickers do not fail the call."""
+    import numpy as np
+    from qre.web import data, server
+
+    def fetcher(tickers, start, end):
+        known = {"AAA": [10.0, 11.0, np.nan], "BBB": [5.0, 5.5, 6.0]}
+        missing = [t for t in tickers if t not in known]
+        if missing:
+            raise data.DataError(f"{missing} not found")
+        return ["2026-12-18", "2026-12-21", "2026-12-22"], list(tickers), np.array([known[t] for t in tickers]).T
+
+    app = server.App(str(tmp_path), fetchers={"yahoo": fetcher})
+    out = app.latest_prices({"tickers": ["aaa", "BBB", "ZZZ", "AAA", "not a ticker!"], "source": "yahoo"})
+    assert out["prices"]["AAA"] == {"price": 11.0, "date": "2026-12-21"}       # the last day with a price
+    assert out["prices"]["BBB"] == {"price": 6.0, "date": "2026-12-22"}
+    assert out["missing"] == ["ZZZ", "NOT A TICKER!"]
+    with pytest.raises(data.DataError):
+        app.latest_prices({"tickers": []})
+    with pytest.raises(data.DataError):
+        app.latest_prices({"tickers": ["A"] * (server.MAX_QUOTES + 1)})

@@ -4,7 +4,7 @@
 //   node ui_check.mjs http://localhost:8000
 //
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
-// the dark theme (Phase 29), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -247,6 +247,51 @@ await check("settings and the last portfolio are remembered; dark theme is acces
   await page.getByRole("button", { name: "Close settings" }).click();
   must(await page.evaluate(() => !document.documentElement.dataset.theme), "forgetting kept the theme");
   return `gist: ${dots - 1} cards; ${note}`;
+});
+
+// Phase 30: holdings come in from a broker's file, a pasted table or a screenshot, read in the browser
+const FIXTURES = new URL("../python_reference/tests/js/fixtures/", import.meta.url).pathname;
+await check("a broker file fills in the holdings and the amount", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Use my own holdings" }).click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose an export file" }).click()]);
+  await chooser.setFiles(FIXTURES + "Individual-Positions-2026-12-22.csv");
+  const review = page.getByRole("region", { name: "Holdings found" });
+  await review.waitFor({ timeout: 30000 });
+  const found = await review.locator("tbody tr").count();
+  must(found === 3, `Schwab file gave ${found} holdings, expected 3`);
+  const note = await axe(page, "import review");
+  await review.getByRole("button", { name: /^Use \d+ holding/ }).click();
+  const tickers = await page.locator(".ownrows input[id^=o]").evaluateAll((els) => els.map((e) => e.value).filter(Boolean));
+  must(tickers.join() === "MSFT,JNJ", `rows filled with ${tickers.join()} (SCHD is not in the demo's prices)`);
+  return `${found} found, ${tickers.length} usable; ${note}`;
+});
+
+await check("a pasted table and a screenshot are read", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Use my own holdings" }).click();
+  await page.getByRole("button", { name: "Paste a table" }).click();
+  await page.locator("#imp-paste").fill("Symbol\tShares\tMarket value\nAAPL\t15\t$3,811.50\nKO\t40\t$2,806.00\n");
+  await page.getByRole("button", { name: "Read it" }).click();
+  const review = page.getByRole("region", { name: "Holdings found" });
+  await review.waitFor({ timeout: 30000 });
+  const pasted = await review.locator("tbody tr").count();
+  must(pasted === 2, `pasted table gave ${pasted} holdings`);
+  const ocr = await page.evaluate(async () => (await (await fetch("/api/status")).json()).ocr);
+  if (!ocr) return `pasted: ${pasted}; screenshot reader not installed, skipped`;
+  const shot = await context.newPage();
+  await shot.setViewportSize({ width: 390, height: 520 });
+  await shot.setContent(`<body style="font:17px Helvetica,Arial;margin:0">${[["AAPL", "15 shares", "$3,811.50"], ["NVDA", "33 shares", "$6,019.20"], ["XOM", "25 shares", "$2,955.00"]]
+    .map(([t, q, v]) => `<div style="display:flex;justify-content:space-between;padding:14px 18px;border-top:1px solid #eee"><div><b>${t}</b><div style="color:#666">${q}</div></div><div>${v}</div></div>`).join("")}</body>`);
+  const png = await shot.screenshot();
+  await shot.close();
+  const t0 = Date.now();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose a screenshot" }).click()]);
+  await chooser.setFiles({ name: "holdings.png", mimeType: "image/png", buffer: png });
+  await page.locator(".review tbody tr", { hasText: "NVDA" }).waitFor({ timeout: 120000 });
+  const rows = (await review.locator("tbody tr").allInnerTexts()).map((r) => r.trim().split(/\s+/)[0]);
+  must(rows.join() === "AAPL,NVDA,XOM", `screenshot gave ${rows.join()}`);
+  return `pasted: ${pasted}; screenshot: ${rows.length} in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
 });
 
 await check("no errors in the browser console", async () => { must(!errors.length, errors.slice(0, 3).join(" | ")); });
