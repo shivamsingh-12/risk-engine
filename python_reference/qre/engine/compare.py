@@ -41,7 +41,8 @@ def compare_csv(path_a, path_b, columns=None):
 
 
 def report_files(directory):
-    return sorted(f for f in os.listdir(directory) if f.startswith("forecasts_")) + list(REPORT_CSVS)
+    extra = [f for f in ("regime.csv", "regime_path.csv") if os.path.exists(os.path.join(directory, f))]   # Phase 32
+    return sorted(f for f in os.listdir(directory) if f.startswith("forecasts_")) + list(REPORT_CSVS) + extra
 
 
 def manifests_match(dir_a, dir_b):

@@ -1,0 +1,7 @@
+file,largest_relative_difference,column
+forecasts_97.5.csv,2.01e-14,combined_var
+forecasts_99.csv,1.91e-14,combined_es
+next_day.csv,3.42e-13,weight
+backtest_summary.csv,1.48e-13,z2
+regime.csv,1.94e-14,expected_days
+regime_path.csv,8.10e-14,p1

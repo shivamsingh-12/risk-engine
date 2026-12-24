@@ -36,6 +36,7 @@ add_executable(qre_tests
     test_stream.cpp
     test_service.cpp
     test_scenario_kernel.cpp
+    test_hmm.cpp
 )
 find_package(Threads REQUIRED)
 target_link_libraries(qre_tests PRIVATE qre qre_warnings GTest::gtest_main Threads::Threads)

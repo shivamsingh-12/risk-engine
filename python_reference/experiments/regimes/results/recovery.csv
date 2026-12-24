@@ -1,0 +1,5 @@
+true_regimes,days,seeds,vol_error_calm_pct,vol_error_stormy_pct,day_accuracy_fitted,day_accuracy_true_params,bic_picks_true_k
+3,750,40,4.0,5.8,0.861,0.905,25/40
+3,2500,40,2.1,3.1,0.906,0.911,40/40
+2,750,40,2.0,3.9,0.958,0.960,40/40
+2,2500,40,1.4,1.5,0.960,0.960,40/40

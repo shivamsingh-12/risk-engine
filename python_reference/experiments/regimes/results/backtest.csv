@@ -1,0 +1,61 @@
+portfolio,confidence,model,days,breaches,expected,kupiec_p,christoffersen_p,traffic_light,mean_fz0,fz0_rank
+"Six large stocks",0.99,historical,5176,88,51.8,0.000,0.083,yellow,-3.0925,6
+"Six large stocks",0.99,ewma,5176,111,51.8,0.000,0.327,yellow,-3.2157,5
+"Six large stocks",0.99,fhs,5176,75,51.8,0.002,0.425,green,-3.2786,2
+"Six large stocks",0.99,garch,5176,103,51.8,0.000,0.217,green,-3.2520,3
+"Six large stocks",0.99,garch_t,5176,71,51.8,0.011,0.355,green,-3.3404,1
+"Six large stocks",0.99,hmm,5176,87,51.8,0.000,0.256,yellow,-3.2236,4
+"Six large stocks",0.975,historical,5176,171,129.4,0.000,0.000,yellow,-3.4007,6
+"Six large stocks",0.975,ewma,5176,176,129.4,0.000,0.675,green,-3.5360,4
+"Six large stocks",0.975,fhs,5176,153,129.4,0.041,0.796,yellow,-3.5610,2
+"Six large stocks",0.975,garch,5176,174,129.4,0.000,0.382,green,-3.5579,3
+"Six large stocks",0.975,garch_t,5176,161,129.4,0.007,0.202,green,-3.5841,1
+"Six large stocks",0.975,hmm,5176,172,129.4,0.000,0.752,yellow,-3.5164,5
+"Big tech",0.99,historical,3318,53,33.2,0.001,0.063,yellow,-2.8268,5
+"Big tech",0.99,ewma,3318,79,33.2,0.000,0.166,yellow,-2.7689,6
+"Big tech",0.99,fhs,3318,45,33.2,0.050,0.643,green,-2.9207,2
+"Big tech",0.99,garch,3318,70,33.2,0.000,0.676,yellow,-2.8601,4
+"Big tech",0.99,garch_t,3318,53,33.2,0.001,0.277,yellow,-2.9749,1
+"Big tech",0.99,hmm,3318,59,33.2,0.000,0.024,yellow,-2.8885,3
+"Big tech",0.975,historical,3318,110,83.0,0.004,0.013,green,-3.0643,6
+"Big tech",0.975,ewma,3318,122,83.0,0.000,0.252,yellow,-3.0912,5
+"Big tech",0.975,fhs,3318,92,83.0,0.323,0.057,green,-3.1295,3
+"Big tech",0.975,garch,3318,119,83.0,0.000,0.092,yellow,-3.1376,2
+"Big tech",0.975,garch_t,3318,122,83.0,0.000,0.118,green,-3.1674,1
+"Big tech",0.975,hmm,3318,127,83.0,0.000,0.949,yellow,-3.0953,4
+"60/40 stocks and bonds",0.99,historical,5176,79,51.8,0.000,0.000,green,-3.5688,6
+"60/40 stocks and bonds",0.99,ewma,5176,114,51.8,0.000,0.055,yellow,-3.6703,5
+"60/40 stocks and bonds",0.99,fhs,5176,71,51.8,0.011,0.003,green,-3.8291,2
+"60/40 stocks and bonds",0.99,garch,5176,112,51.8,0.000,0.047,yellow,-3.7511,3
+"60/40 stocks and bonds",0.99,garch_t,5176,85,51.8,0.000,0.015,yellow,-3.8667,1
+"60/40 stocks and bonds",0.99,hmm,5176,97,51.8,0.000,0.003,yellow,-3.7451,4
+"60/40 stocks and bonds",0.975,historical,5176,174,129.4,0.000,0.000,green,-3.8899,6
+"60/40 stocks and bonds",0.975,ewma,5176,191,129.4,0.000,0.036,yellow,-4.0449,4
+"60/40 stocks and bonds",0.975,fhs,5176,161,129.4,0.007,0.096,green,-4.0811,3
+"60/40 stocks and bonds",0.975,garch,5176,186,129.4,0.000,0.376,green,-4.0860,2
+"60/40 stocks and bonds",0.975,garch_t,5176,177,129.4,0.000,0.245,green,-4.1177,1
+"60/40 stocks and bonds",0.975,hmm,5176,189,129.4,0.000,0.134,yellow,-4.0283,5
+"Multi-asset",0.99,historical,5176,79,51.8,0.000,0.000,yellow,-3.5448,6
+"Multi-asset",0.99,ewma,5176,106,51.8,0.000,0.007,yellow,-3.6810,4
+"Multi-asset",0.99,fhs,5176,66,51.8,0.056,0.002,green,-3.7781,2
+"Multi-asset",0.99,garch,5176,101,51.8,0.000,0.018,yellow,-3.7274,3
+"Multi-asset",0.99,garch_t,5176,78,51.8,0.001,0.037,yellow,-3.7943,1
+"Multi-asset",0.99,hmm,5176,91,51.8,0.000,0.028,yellow,-3.6544,5
+"Multi-asset",0.975,historical,5176,179,129.4,0.000,0.000,yellow,-3.8927,6
+"Multi-asset",0.975,ewma,5176,178,129.4,0.000,0.258,yellow,-4.0467,4
+"Multi-asset",0.975,fhs,5176,152,129.4,0.050,0.252,yellow,-4.0719,2
+"Multi-asset",0.975,garch,5176,174,129.4,0.000,0.105,yellow,-4.0672,3
+"Multi-asset",0.975,garch_t,5176,165,129.4,0.002,0.056,yellow,-4.0774,1
+"Multi-asset",0.975,hmm,5176,164,129.4,0.003,0.237,yellow,-3.9970,5
+"Long stocks, short financials",0.99,historical,5176,77,51.8,0.001,0.000,green,-3.7000,6
+"Long stocks, short financials",0.99,ewma,5176,99,51.8,0.000,0.003,yellow,-3.7864,5
+"Long stocks, short financials",0.99,fhs,5176,72,51.8,0.008,0.000,green,-3.8318,2
+"Long stocks, short financials",0.99,garch,5176,100,51.8,0.000,0.016,yellow,-3.8173,3
+"Long stocks, short financials",0.99,garch_t,5176,87,51.8,0.000,0.004,yellow,-3.8602,1
+"Long stocks, short financials",0.99,hmm,5176,86,51.8,0.000,0.003,yellow,-3.8080,4
+"Long stocks, short financials",0.975,historical,5176,163,129.4,0.004,0.000,green,-3.9781,6
+"Long stocks, short financials",0.975,ewma,5176,165,129.4,0.002,0.001,green,-4.0813,3
+"Long stocks, short financials",0.975,fhs,5176,143,129.4,0.234,0.001,green,-4.0787,4
+"Long stocks, short financials",0.975,garch,5176,171,129.4,0.000,0.015,green,-4.0840,2
+"Long stocks, short financials",0.975,garch_t,5176,161,129.4,0.007,0.041,green,-4.0937,1
+"Long stocks, short financials",0.975,hmm,5176,175,129.4,0.000,0.009,green,-4.0626,5

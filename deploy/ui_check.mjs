@@ -5,7 +5,7 @@
 //
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
-// recomputed in the page by WebAssembly (Phase 31), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -241,7 +241,7 @@ await check("settings and the last portfolio are remembered; dark theme is acces
   await resume.getByRole("button").click();
   await page.locator(".card").first().waitFor({ timeout: 90000 });
   const dots = await page.locator(".dots .dot").count();
-  must(dots <= 6, `gist story has ${dots} cards`);
+  must(dots <= 7, `gist story has ${dots} cards`);
   const note = await axe(page, "story card, dark");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Forget my settings and last portfolio" }).click();
@@ -272,6 +272,22 @@ await check("dragging a slider recomputes the bad day in the page", async () => 
   must(posts === 0, `${posts} requests to the server while dragging`);
   const note = await axe(page, "sliders");
   return `${before} → ${after}, no requests; ${note}`;
+});
+
+// Phase 32: the portfolio's weather, from the engine's regime report
+await check("the weather card forecasts five days from the regime model", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: /^Portfolio weather/ }).click();
+  const days = await page.locator(".wxdays li").count();
+  must(days === 5, `${days} forecast days`);
+  const strip = await page.locator(".wxstrip").getAttribute("aria-label");
+  must(/Calm \d+% of days/.test(strip), `strip label: ${strip}`);
+  const chance = Number((await page.locator(".card .big span").first().innerText()).replace(/[^0-9]/g, ""));
+  must(chance >= 34 && chance <= 100, `tomorrow's chance ${chance}%`);
+  const note = await axe(page, "weather");
+  return `${await page.locator(".card h2").innerText()}, ${chance}%; ${note}`;
 });
 
 // Phase 30: holdings come in from a broker's file, a pasted table or a screenshot, read in the browser

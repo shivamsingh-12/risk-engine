@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from qre.risk import backtest as bt
 
-MODELS = ("historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt")
+MODELS = ("historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt", "hmm")
 COMBINATIONS = {"equal": "equal", "select": "select", "exp": "exp"}
 
 
@@ -29,6 +29,7 @@ class RunConfig:
     lam: float = 0.94
     mc_paths: int = 20000
     seed: int = 42
+    regimes: int = 0                # Phase 32: 0 = off, 2 or 3 regimes, -1 = "auto" (lower BIC of 2 and 3)
     output: str = "runs/latest"
 
 
@@ -114,6 +115,15 @@ def parse_config(text):
                 c.mc_paths = _int(key, v)
             elif key == "seed":
                 c.seed = _int(key, v)
+            elif key == "regimes":
+                if v == "auto":
+                    c.regimes = -1
+                elif v == "off":
+                    c.regimes = 0
+                else:
+                    c.regimes = _int(key, v)
+                    if c.regimes not in (0, 2, 3):
+                        raise ValueError("regimes must be off, 2, 3 or auto")
             else:
                 raise ValueError(f"unknown key '{key}'")
         except ValueError as e:
@@ -144,4 +154,6 @@ def canonical(c):
     return (f"data = {c.data}\nweights = {w}\nconfidence = {', '.join(_g(x) for x in c.confidence)}\n"
             f"window = {c.window}\nmodels = {', '.join(c.models)}\ncombination = {c.combination}\n"
             f"lookback = {c.lookback}\neta = {_g(c.eta)}\nburn = {c.burn}\nlambda = {_g(c.lam)}\n"
-            f"mc_paths = {c.mc_paths}\nseed = {c.seed}\noutput = {c.output}\n")
+            f"mc_paths = {c.mc_paths}\nseed = {c.seed}\n"
+            + ("" if c.regimes == 0 else "regimes = auto\n" if c.regimes < 0 else f"regimes = {c.regimes}\n")
+            + f"output = {c.output}\n")

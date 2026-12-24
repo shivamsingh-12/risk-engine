@@ -32,7 +32,7 @@ namespace qre::engine{
             {"monte_carlo", risk::BacktestMethod::MonteCarlo}, {"ewma", risk::BacktestMethod::EwmaParametric},
             {"fhs", risk::BacktestMethod::FilteredHistorical}, {"garch", risk::BacktestMethod::GarchParametric},
             {"fhs_garch", risk::BacktestMethod::GarchFiltered}, {"garch_t", risk::BacktestMethod::GarchStudentT},
-            {"garch_evt", risk::BacktestMethod::GarchEvt}};
+            {"garch_evt", risk::BacktestMethod::GarchEvt}, {"hmm", risk::BacktestMethod::Hmm}};
         return t;
     }
 
@@ -64,6 +64,7 @@ namespace qre::engine{
         double lambda = 0.94;
         long mc_paths = 20000;
         long seed = 42;
+        long regimes = 0;                       //Phase 32: 0 = off, 2 or 3 regimes, -1 = "auto" (lower BIC of 2 and 3)
         std::string output = "runs/latest";
     };
 
@@ -157,6 +158,14 @@ namespace qre::engine{
                 else if(key == "lambda") c.lambda = to_double(key, v);
                 else if(key == "mc_paths") c.mc_paths = to_long(key, v);
                 else if(key == "seed") c.seed = to_long(key, v);
+                else if(key == "regimes"){
+                    if(v == "auto") c.regimes = -1;
+                    else if(v == "off") c.regimes = 0;
+                    else{
+                        c.regimes = to_long(key, v);
+                        if(c.regimes != 0 && c.regimes != 2 && c.regimes != 3) throw InvalidInputError("regimes must be off, 2, 3 or auto");
+                    }
+                }
                 else throw InvalidInputError("unknown key '" + key + "'");
             } catch(const InvalidInputError& e){
                 const std::string msg = e.what();
@@ -198,6 +207,7 @@ namespace qre::engine{
         for(std::size_t i = 0; i < c.models.size(); ++i) o << (i ? ", " : "") << c.models[i];
         o << "\ncombination = " << combination_name(c.combination) << "\nlookback = " << c.lookback << "\neta = " << c.eta
           << "\nburn = " << c.burn << "\nlambda = " << c.lambda << "\nmc_paths = " << c.mc_paths << "\nseed = " << c.seed
+          << (c.regimes == 0 ? "" : c.regimes < 0 ? "\nregimes = auto" : "\nregimes = " + std::to_string(c.regimes))
           << "\noutput = " << c.output << "\n";
         return o.str();
     }

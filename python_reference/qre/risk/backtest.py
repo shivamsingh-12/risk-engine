@@ -125,7 +125,7 @@ class BacktestSeries:
         return self.loss > self.var
 
 
-METHODS = ("historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt")
+METHODS = ("historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt", "hmm")
 
 
 def forecast_var_es(prices, weights, t, window=250, confidence=0.99, method="historical",
@@ -146,6 +146,9 @@ def forecast_var_es(prices, weights, t, window=250, confidence=0.99, method="his
         return garch.garch_var_es(ve.portfolio_returns(rets, weights), confidence, filtered=(method == "fhs_garch"))
     if method == "ewma":
         return ewma.ewma_parametric_var_es(rets, weights, confidence, lam)
+    if method == "hmm":                                 # Phase 32: two regimes, tomorrow's loss as a mixture
+        from qre.models.hmm import hmm_var_es
+        return hmm_var_es(ve.portfolio_returns(rets, weights), confidence, 2)
     cov = np.cov(rets, rowvar=False, ddof=1)
     if method == "parametric":
         return ve.parametric_var_es(0.0, ve.portfolio_vol(weights, cov), confidence)
@@ -162,8 +165,8 @@ def check_backtest_inputs(prices, weights, window, method="historical"):
     if window < 2 or prices.shape[0] < window + 2:
         raise ValueError("need window >= 2 and at least window + 2 price rows")
     if method not in METHODS:
-        raise ValueError("method must be historical, parametric, monte_carlo, ewma, fhs, garch, fhs_garch, garch_t "
-                         "or garch_evt")
+        raise ValueError("method must be historical, parametric, monte_carlo, ewma, fhs, garch, fhs_garch, garch_t, "
+                         "garch_evt or hmm")
     if not np.all(np.isfinite(prices)) or np.any(prices <= 0.0):
         raise ValueError("prices must be finite and positive; run data hardening first")
 

@@ -38,7 +38,7 @@ def _f(x):
 
 
 def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=None, combination="equal",
-             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None, nice=0):
+             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None, nice=0, regimes="auto"):
     """Returns a dict with next_day, backtest and forecast series, plus which engine ran. nice > 0 runs the C++
     engine at a lower CPU priority (Phase 26 jobs, so interactive requests stay quick)."""
     models = list(models or ALL_MODELS)
@@ -51,7 +51,7 @@ def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=N
         out = os.path.join(work, "report")
         text = (f"data = {data}\nweights = {weights_txt}\nconfidence = {', '.join(repr(c) for c in confidence)}\n"
                 f"window = {window}\nmodels = {', '.join(models)}\ncombination = {combination}\n"
-                f"burn = {burn}\noutput = {out}\n")
+                f"burn = {burn}\n" + (f"regimes = {regimes}\n" if regimes else "") + f"output = {out}\n")
         conf_path = os.path.join(work, "run.conf")
         with open(conf_path, "w") as fh:
             fh.write(text)
@@ -86,6 +86,7 @@ def read_report(out, confidence):
                                 "kupiec_p": float(r["kupiec_p"]), "christoffersen_p": float(r["christoffersen_p"]),
                                 "traffic_light": r["traffic_light"], "z2": float(r["z2"]),
                                 "mean_fz0": float(r["mean_fz0"])})
+    res["regime"] = read_regime(out)
     for c in confidence:
         tag = "%g" % (100 * c)
         rows = _rows(os.path.join(out, f"forecasts_{tag}.csv"))
@@ -93,3 +94,21 @@ def read_report(out, confidence):
                                  "combined_var": [_f(r["combined_var"]) for r in rows],
                                  "combined_es": [_f(r["combined_es"]) for r in rows]}
     return res
+
+
+def read_regime(out):
+    """Phase 32: the regime report (regime.csv, regime_path.csv), or None when the run had no regimes."""
+    if not os.path.exists(os.path.join(out, "regime.csv")):
+        return None
+    from qre.models.hmm import NAMES
+    rows = _rows(os.path.join(out, "regime.csv"))
+    k = len(rows)
+    states = [{"name": NAMES[k][i], "mean": float(r["mean"]), "vol": float(r["vol"]), "vol_annual": float(r["vol_annual"]),
+               "prob_now": float(r["prob_now"]), "expected_days": _f(r["expected_days"]),
+               "ahead": [float(r[f"p{h}"]) for h in range(1, 6)], "to": [float(r[f"to_{j}"]) for j in range(k)]}
+              for i, r in enumerate(rows)]
+    path = _rows(os.path.join(out, "regime_path.csv"))
+    return {"k": k, "states": states, "loglik": float(rows[0]["loglik"]), "bic": float(rows[0]["bic"]),
+            "iterations": int(rows[0]["iterations"]),
+            "path": {"dates": [r["date"] for r in path], "probs": [[float(r[f"p{j}"]) for j in range(k)] for r in path],
+                     "viterbi": [int(r["viterbi"]) for r in path]}}

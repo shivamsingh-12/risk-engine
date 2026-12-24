@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <Eigen/Dense>
+#include "qre/models/hmm.hpp"
 #include "qre/core/exceptions.hpp"
 #include "qre/core/rng.hpp"
 #include "qre/core/types.hpp"
@@ -130,7 +131,7 @@ namespace qre::risk{
     }
 
     enum class BacktestMethod {Historical, Parametric, MonteCarlo, EwmaParametric, FilteredHistorical,
-                               GarchParametric, GarchFiltered, GarchStudentT, GarchEvt};
+                               GarchParametric, GarchFiltered, GarchStudentT, GarchEvt, Hmm};
 
     struct BacktestSeries{
         std::vector<Eigen::Index> rows;     //forecast day t (row index into prices)
@@ -162,6 +163,10 @@ namespace qre::risk{
             return garch_var_es(portfolio_returns(rets, weights), confidence, method == BacktestMethod::GarchFiltered);
         }
         if(method == BacktestMethod::EwmaParametric) return ewma_parametric_var_es(rets, weights, confidence, lam);
+        if(method == BacktestMethod::Hmm){                  //Phase 32: two-regime hidden Markov model, mixture tomorrow
+            const models::hmm::VarEs h = models::hmm::hmm_var_es(portfolio_returns(rets, weights), confidence, 2);
+            return VarEs{h.var, h.es};
+        }
         const CovarianceMatrix cov = linalg::sample_cov(rets);
         if(method == BacktestMethod::Parametric) return parametric_var_es(0.0, portfolio_vol(weights, cov), confidence);
         Rng rng(seed + static_cast<uint64_t>(t));

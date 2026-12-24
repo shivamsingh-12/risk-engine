@@ -11,6 +11,7 @@
 //  backtest_summary.csv  per confidence and model (and the combination): coverage tests, Z2, mean FZ0
 //  next_day.csv          the forecasts for the day after the last price, with the combination weights
 //  report.md             the same, for people
+//  regime.csv, regime_path.csv  (Phase 32, config regimes) each regime, and the filtered probabilities per day
 //  manifest.txt          what produced the numbers: version, canonical config, data fingerprint, data range, weights
 //All of these are deterministic. Timing and thread count go to run_log.txt, which is the only file that can differ
 //between two runs of the same config on the same data.
@@ -83,6 +84,33 @@ namespace qre::engine{
                      << "," << num(cr.next_weights(static_cast<Eigen::Index>(k))) << "\n";
             }
             next << num(cr.confidence) << ",combined," << num(cr.next_combined.var) << "," << num(cr.next_combined.es) << ",1\n";
+        }
+
+        if(r.has_regime){
+            //Phase 32: regime.csv (one row per regime) and regime_path.csv (one row per return day)
+            const models::hmm::Fit& f = r.regime;
+            const Eigen::MatrixXd ahead = f.next_probs(5);
+            auto rg = open(fs::path(dir) / "regime.csv");
+            rg << "regime,mean,vol,vol_annual,prob_now,expected_days,p1,p2,p3,p4,p5";
+            for(int j = 0; j < f.k; ++j) rg << ",to_" << j;
+            rg << ",loglik,bic,iterations\n";
+            const Eigen::Index last = f.filtered.rows() - 1;
+            for(int i = 0; i < f.k; ++i){
+                rg << i << "," << num(f.mu(i)) << "," << num(f.sigma(i)) << "," << num(f.sigma(i) * std::sqrt(252.0)) << ","
+                   << num(f.filtered(last, i)) << "," << num(f.expected_days(i));
+                for(int h = 0; h < 5; ++h) rg << "," << num(ahead(h, i));
+                for(int j = 0; j < f.k; ++j) rg << "," << num(f.A(i, j));
+                rg << "," << num(f.loglik) << "," << num(f.bic(static_cast<std::size_t>(f.filtered.rows()))) << "," << f.iterations << "\n";
+            }
+            auto rp = open(fs::path(dir) / "regime_path.csv");
+            rp << "date";
+            for(int j = 0; j < f.k; ++j) rp << ",p" << j;
+            rp << ",viterbi\n";
+            for(Eigen::Index t = 0; t < f.filtered.rows(); ++t){
+                rp << r.dates[static_cast<std::size_t>(t + 1)];
+                for(int j = 0; j < f.k; ++j) rp << "," << num(f.filtered(t, j));
+                rp << "," << r.regime_path[static_cast<std::size_t>(t)] << "\n";
+            }
         }
 
         auto man = open(fs::path(dir) / "manifest.txt");

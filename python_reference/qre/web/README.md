@@ -78,6 +78,14 @@ kernel (`cpp/include/qre/kernel/scenario.hpp`) compiled to WebAssembly (`static/
 `cpp/wasm/build.sh`; needs clang and wasm-ld) through `static/engine.js`, which also holds a JavaScript copy as a
 fallback. "Retell the story with this mix" runs the full analysis on the new weights.
 
+**Portfolio weather (Phase 32)**
+
+Every analysis now asks the engine for its regime report (`regimes = auto` in the run config): a Gaussian hidden
+Markov model of the portfolio's daily returns with 2 or 3 regimes (calm, unsettled, stormy; chosen by BIC), fitted by
+the same deterministic EM in C++ and Python. The result carries `risk.regime` (each regime's volatility, how long it
+lasts, today's and the next five days' chances, and the filtered chances for every day), which the story's "Portfolio
+weather" card draws as a forecast and a strip of past regimes.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved
