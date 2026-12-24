@@ -448,3 +448,13 @@ header { flex-wrap: wrap; }
 .sblegend { display: flex; gap: 14px; flex-wrap: wrap; }
 .sb-chain { margin-top: 4px; }
 @media (max-width: 560px) { .sbrow { grid-template-columns: 1fr; } }
+
+/* Phase 34: what drives it */
+.fbars { display: grid; gap: 6px; }
+.fbar { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr 48px; gap: 8px; align-items: center; font-size: 13.5px; }
+.ftrack { position: relative; height: 12px; border-radius: 6px; background: var(--soft); }
+.ftrack::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+.ftrack i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--s1); }
+.ftrack i.neg { background: var(--good); }
+.ftrack i.spec { background: var(--muted); }
+.fval { text-align: right; font-variant-numeric: tabular-nums; }

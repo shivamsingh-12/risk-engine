@@ -57,6 +57,19 @@ def write_report(r, out_dir):
             for t in range(n):
                 rp.write(r.dates[t + 1] + "".join(f",{_g(f.filtered[t, j])}" for j in range(f.k))
                          + f",{int(r.regime_path[t])}\n")
+    if r.factors is not None:                        # Phase 34
+        f = r.factors
+        with open(os.path.join(out_dir, "factors.csv"), "w") as fo:
+            fo.write("factor,beta,t_stat,contribution,share\n")
+            for k, n in enumerate(f.names):
+                fo.write(f"{n},{_g(f.beta[k])},{_g(f.t_stat[k])},{_g(f.contrib[k])},{_g(f.contrib[k] / f.total_var)}\n")
+            fo.write(f"specific,,,{_g(f.specific_var)},{_g(f.specific_var / f.total_var)}\n")
+            fo.write(f"total,,,{_g(f.total_var)},1\n")
+            fo.write(f"alpha,{_g(f.alpha)},,,\nr2,{_g(f.r2)},,,\ndays,{len(r.factor_days)},,,\n")
+        with open(os.path.join(out_dir, "factor_betas.csv"), "w") as fb:
+            fb.write("asset" + "".join(f",{n}" for n in f.names) + "\n")
+            for j, a in enumerate(r.tickers):
+                fb.write(a + "".join(f",{_g(f.asset_beta[j, k])}" for k in range(len(f.names))) + "\n")
     filled = int(sum(r.quality.internal_missing))
     with open(os.path.join(out_dir, "manifest.txt"), "w") as man:
         man.write(f"qre_version = {VERSION}\n[config]\n{canonical(cfg)}[data]\nfnv1a64 = {r.data_hash:016x}\n"

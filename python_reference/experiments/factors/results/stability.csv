@@ -1,0 +1,21 @@
+portfolio,model,mean_abs_change_in_shares
+"Six large stocks",CAPM,0.036
+"Six large stocks",FF5+MOM,0.016
+"Six large stocks",app,0.014
+"Six large stocks",app (sequential),0.008
+"Big tech",CAPM,0.040
+"Big tech",FF5+MOM,0.022
+"Big tech",app,0.021
+"Big tech",app (sequential),0.011
+"60/40 stocks and bonds",CAPM,0.016
+"60/40 stocks and bonds",FF5+MOM,0.010
+"60/40 stocks and bonds",app,0.006
+"60/40 stocks and bonds",app (sequential),0.003
+"Multi-asset",CAPM,0.038
+"Multi-asset",FF5+MOM,0.018
+"Multi-asset",app,0.014
+"Multi-asset",app (sequential),0.008
+"Long stocks, short financials",CAPM,0.068
+"Long stocks, short financials",FF5+MOM,0.033
+"Long stocks, short financials",app,0.021
+"Long stocks, short financials",app (sequential),0.019

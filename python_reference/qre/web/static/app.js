@@ -58,6 +58,7 @@ const GLOSSARY = {
   stress: ["Stress test", "Replays a past crisis, or a shock you choose, on today's portfolio. It answers 'what if that happened again?' rather than 'how bad is an ordinary bad day?'"],
   whatif: ["Hypothetical shock", "You move one or more tickers by an amount you choose; every holding then moves by what its past correlations with them imply."],
   reverse: ["Reverse stress test", "Works backwards: how far the market would have to fall for the portfolio to lose an amount you choose."],
+  factor: ["Factor", "A broad force that moves many investments at once: the stock market as a whole, interest rates, oil, tech stocks. Comparing a portfolio's daily moves with these shows how much of its risk comes from each force, and how much is specific to its own picks."],
   beta: ["Beta", "How much a holding tends to move when the market (SPY) moves 1%. A beta of 1.3 means about 1.3% on average."],
   proxy: ["Proxied holding", "A holding that did not trade during a past crisis is stood in for by the market's moves times its beta, so the replay still covers it."],
   short: ["Short position", "A negative weight: a bet that the price falls. It gains when the price falls and loses when it rises."],
@@ -1844,6 +1845,28 @@ function Scoreboard({ caution, onClose }) {
   <//>`;
 }
 
+// ------------------------------------------------------------------ Phase 34: what drives it
+// The engine's factor report: each factor's share of the portfolio's variance, split sequentially (Experiment 39:
+// the factors orthogonalized in order, market first, so every share is what a factor adds and none is negative) and
+// what is specific to the holdings themselves.
+function FactorBars({ fr }) {
+  const rows = fr.factors.filter((f) => Math.abs(f.share) >= 0.01).sort((a, b) => Math.abs(b.share) - Math.abs(a.share));
+  const small = fr.factors.filter((f) => Math.abs(f.share) < 0.01).reduce((a, f) => a + f.share, 0);
+  const all = [...rows.map((f) => ({ label: f.label, share: f.share, key: f.factor })),
+    ...(Math.abs(small) >= 0.005 ? [{ label: "the rest of the yardsticks", share: small, key: "rest" }] : []),
+    { label: "your own picks", share: fr.specific_share, key: "specific" }];
+  const max = Math.max(...all.map((x) => Math.abs(x.share)), 0.01);
+  return html`<div class="fbars" role="list" aria-label="Share of the portfolio's swings by source">${all.map((x) => html`
+    <div class="fbar" role="listitem" key=${x.key}>
+      <span class="fname">${x.label}</span>
+      <span class="ftrack" aria-hidden="true"><i class=${(x.share < 0 ? "neg " : "") + (x.key === "specific" ? "spec" : "")}
+        style=${{ width: (50 * Math.abs(x.share) / max) + "%", [x.share < 0 ? "right" : "left"]: "50%" }}></i></span>
+      <span class="fval">${x.share < 0 ? "−" : ""}${pct(Math.abs(x.share), 0)}</span>
+    </div>`)}</div>
+    ${all.some((x) => x.share < -0.005) ? html`<p class="caption">Bars to the left offset the others: they tend to move the other way.</p>` : null}
+    <p class="caption">Each yardstick counts what it adds beyond the ones above it in our list, starting with the stock market.</p>`;
+}
+
 // ---- step 3: the story
 function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
@@ -1948,6 +1971,28 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       picture: html`<${ContributionBars} assets=${rows} />`, terms: ["risk_share", "diversification"],
       how: "A holding's share of the risk depends on how much it swings and how much it swings together with the others. Two holdings that fall on the same days add up to more risk than either alone.",
       tech: `Euler risk contributions to portfolio volatility (w_i · (Σw)_i / w'Σw); top: ${top.ticker} ${pct(top.risk_contribution, 1)} of risk on ${pct(top.weight, 1)} of value.` });
+  }
+
+  //Phase 34: the forces behind the swings
+  const fr = r.risk.factors;
+  if (fr && fr.factors && fr.factors.length) {
+    const mkt = fr.factors.find((f) => f.factor === "market");
+    const tilts = fr.factors.filter((f) => f.factor !== "market" && Math.abs(f.share) >= 0.03).sort((a, b) => b.share - a.share);
+    const top = [...fr.factors].sort((a, b) => b.share - a.share)[0];
+    const carrier = (fk) => {
+      const xs = fr.assets.map((a, i) => ({ t: a.asset, x: a.beta[fk] * (r.input.weights[i] || 0) })).sort((a, b) => Math.abs(b.x) - Math.abs(a.x));
+      return xs.length ? xs[0].t : null;
+    };
+    const tilt = tilts[0];
+    cards.push({ key: "drivers", title: top.share > fr.specific_share ? `Mostly ${top.label}` : "Mostly your own picks",
+      number: Math.max(top.share, fr.specific_share), numberFormat: (x) => pct(x, 0),
+      numberNote: top.share > fr.specific_share ? `of the swings come from ${top.label}` : "of the swings are specific to these holdings",
+      text: html`${mkt ? html`When the stock market moves 10%, this portfolio tends to move about <b>${pct(Math.abs(mkt.beta) * 0.1, 0)}</b> ${mkt.beta >= 0 ? "the same way" : "the other way"}. ` : null}${tilt ? (tilt.share > 0
+        ? html`It also leans on <b>${tilt.label}</b> (${pct(tilt.share, 0)} of the swings${carrier(tilt.factor) ? html`, mostly through ${carrier(tilt.factor)}` : null}). `
+        : html`Its tilt towards <b>${tilt.label}</b>${carrier(tilt.factor) ? html` (mostly ${carrier(tilt.factor)})` : null} offsets about ${pct(-tilt.share, 0)} of the swings, because those tend to hold up when the rest falls. `) : null}${pct(fr.specific_share, 0)} is down to the holdings themselves: news about one company, not the market.`,
+      picture: html`<${FactorBars} fr=${fr} />`, terms: ["factor", "beta"],
+      how: `We compared each day's move of the portfolio over the last ${fr.days.toLocaleString()} days with the day's moves of ten simple yardsticks: the stock market, small companies, interest rates, company credit, markets abroad, gold, and tech, bank, oil and defensive stocks against the market. How strongly the portfolio follows each, and how much each swings, gives its share of the risk.`,
+      tech: `OLS on ${fr.factors.length} ETF factors (market SPY, small IWM−SPY, rates IEF, credit HYG−IEF, abroad EFA−SPY, gold GLD, sector spreads vs SPY), ${fr.days} days, R² ${num(fr.r2, 2)}; sequential split (each factor orthogonalized on the ones before it, market first; shares β_k² var(g_k) + residual variance, exact; market β = one-factor β).` });
   }
 
   //Phase 31: drag the mix and watch the bad day move, computed on this device

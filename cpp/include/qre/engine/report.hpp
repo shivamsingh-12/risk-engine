@@ -113,6 +113,32 @@ namespace qre::engine{
             }
         }
 
+        if(r.has_factors){
+            //Phase 34: factors.csv (one row per factor, then specific and total) and factor_betas.csv (per holding)
+            const risk::factors::Fit& f = r.factors;
+            auto fo = open(fs::path(dir) / "factors.csv");
+            fo << "factor,beta,t_stat,contribution,share\n";
+            for(std::size_t k = 0; k < f.names.size(); ++k){
+                const auto i = static_cast<Eigen::Index>(k);
+                fo << f.names[k] << "," << num(f.beta(i)) << "," << num(f.t_stat(i)) << "," << num(f.contrib(i)) << ","
+                   << num(f.contrib(i) / f.total_var) << "\n";
+            }
+            fo << "specific,,," << num(f.specific_var) << "," << num(f.specific_var / f.total_var) << "\n";
+            fo << "total,,," << num(f.total_var) << ",1\n";
+            fo << "alpha," << num(f.alpha) << ",,,\n";
+            fo << "r2," << num(f.r2) << ",,,\n";
+            fo << "days," << r.factor_days.size() << ",,,\n";
+            auto fb = open(fs::path(dir) / "factor_betas.csv");
+            fb << "asset";
+            for(const auto& n : f.names) fb << "," << n;
+            fb << "\n";
+            for(Eigen::Index j = 0; j < f.asset_beta.rows(); ++j){
+                fb << r.tickers[static_cast<std::size_t>(j)];
+                for(Eigen::Index k = 0; k < f.asset_beta.cols(); ++k) fb << "," << num(f.asset_beta(j, k));
+                fb << "\n";
+            }
+        }
+
         auto man = open(fs::path(dir) / "manifest.txt");
         man << "qre_version = " << kVersion << "\n[config]\n" << canonical(cfg) << "[data]\n"
             << "fnv1a64 = " << hex64(r.data_hash) << "\nbytes = " << r.data_bytes << "\n"

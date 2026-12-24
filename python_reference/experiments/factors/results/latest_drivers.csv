@@ -1,0 +1,11 @@
+portfolio,split,r2,beta_market,top_driver,share,second,share2,third,share3,negative_shares,specific
+"Six large stocks",euler,0.73,0.97,market,+0.78,defensive,-0.07,energy,+0.02,3,0.27
+"Six large stocks",sequential,0.73,0.58,market,+0.46,tech,+0.11,energy,+0.07,0,0.27
+"Big tech",euler,0.89,0.92,market,+0.51,defensive,+0.33,tech,-0.21,1,0.11
+"Big tech",sequential,0.89,1.34,market,+0.75,small,+0.05,defensive,+0.04,0,0.11
+"60/40 stocks and bonds",euler,1.00,0.60,market,+0.94,rates,+0.06,defensive,+0.00,0,0.00
+"60/40 stocks and bonds",sequential,1.00,0.60,market,+0.94,rates,+0.05,small,+0.00,0,0.00
+"Multi-asset",euler,0.99,0.54,market,+0.77,gold,+0.13,rates,+0.09,1,0.01
+"Multi-asset",sequential,0.99,0.53,market,+0.76,rates,+0.10,abroad,+0.07,0,0.01
+"Long stocks, short financials",euler,0.96,0.55,market,+0.60,rates,+0.22,banks,+0.17,3,0.04
+"Long stocks, short financials",sequential,0.96,0.61,market,+0.67,rates,+0.23,banks,+0.05,0,0.04

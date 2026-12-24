@@ -186,6 +186,15 @@ class App:
                         pass
         return {"prices": found, "missing": [t for t in tickers if t not in found], "source": source}
 
+    def _factors(self, dates):
+        """Phase 34: the factor returns for these dates, from the stored ETF prices; None if they are not stored."""
+        from qre.web import factors
+        try:
+            d, n, v = factors.factor_returns(start=dates[0], end=dates[-1])
+        except Exception:                                     # noqa: BLE001 - no stored file, or an ETF missing
+            return None
+        return (d, n, v) if len(d) >= 60 else None
+
     def scoreboard(self):
         """Phase 33: the live track record (data/ledger/forecasts.csv, checked link by link) and the 20-year replay."""
         from qre.web import ledger
@@ -281,7 +290,8 @@ class App:
         # interactive runs take turns (the engine uses every core); a job runs beside them at a lower priority
         with (contextlib.nullcontext() if nice else self.lock):
             risk = runner.run_risk(dates, tickers, prices, weights, conf, MODEL_SETS[mset], combination,
-                                   qre_run=self.qre_run, timeout=timeout or self.engine_timeout, nice=nice)
+                                   qre_run=self.qre_run, timeout=timeout or self.engine_timeout, nice=nice,
+                                   factors=self._factors(dates))
         t2 = time.perf_counter()
         stats = analytics.analyze(dates, tickers, prices, weights)
         t3 = time.perf_counter()

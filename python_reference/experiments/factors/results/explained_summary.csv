@@ -1,0 +1,9 @@
+kind,model,series,mean_r2_in,mean_r2_out,median_r2_out
+sample,CAPM,5,0.703,0.659,0.721
+sample,FF5+MOM,5,0.781,0.722,0.768
+sample,app,5,0.933,0.914,0.897
+sample,app (sequential),5,0.933,0.914,0.897
+stock,CAPM,25,0.369,0.301,0.319
+stock,FF5+MOM,25,0.467,0.362,0.355
+stock,app,25,0.514,0.435,0.440
+stock,app (sequential),25,0.514,0.435,0.440

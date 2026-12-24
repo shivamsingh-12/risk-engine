@@ -30,6 +30,8 @@ class RunConfig:
     mc_paths: int = 20000
     seed: int = 42
     regimes: int = 0                # Phase 32: 0 = off, 2 or 3 regimes, -1 = "auto" (lower BIC of 2 and 3)
+    factors: str = ""               # Phase 34: CSV of daily factor returns (date, one column per factor)
+    factor_sequential: bool = False  # Phase 34: factor_split = sequential (orthogonalized in order) | euler
     output: str = "runs/latest"
 
 
@@ -115,6 +117,12 @@ def parse_config(text):
                 c.mc_paths = _int(key, v)
             elif key == "seed":
                 c.seed = _int(key, v)
+            elif key == "factors":
+                c.factors = v
+            elif key == "factor_split":
+                if v not in ("euler", "sequential"):
+                    raise ValueError("factor_split must be euler or sequential")
+                c.factor_sequential = v == "sequential"
             elif key == "regimes":
                 if v == "auto":
                     c.regimes = -1
@@ -156,4 +164,6 @@ def canonical(c):
             f"lookback = {c.lookback}\neta = {_g(c.eta)}\nburn = {c.burn}\nlambda = {_g(c.lam)}\n"
             f"mc_paths = {c.mc_paths}\nseed = {c.seed}\n"
             + ("" if c.regimes == 0 else "regimes = auto\n" if c.regimes < 0 else f"regimes = {c.regimes}\n")
+            + (f"factors = {c.factors}\n" if c.factors else "")
+            + ("factor_split = sequential\n" if c.factor_sequential else "")
             + f"output = {c.output}\n")
