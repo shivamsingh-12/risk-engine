@@ -1664,8 +1664,85 @@ function Settings({ pick, plan, setPlan, status, onBack, onGo }) {
   </section>`;
 }
 
+// ------------------------------------------------------------------ Phase 31: drag to see
+// The same C++ kernel the server uses, compiled to WebAssembly (engine.js, engine/qre.wasm), recomputes the bad day
+// on the visitor's device while they drag: the daily returns come once from /api/scenarios, then nothing more is
+// sent. Long-only portfolios only; each slider is that holding's share of the money and the others make room.
+let enginePromise = null;
+const loadEngine = () => (enginePromise = enginePromise || window.QreEngine.load());
+const fmtMs = (ms) => (ms < 1 ? `${Math.round(ms * 1000)} µs` : `${ms.toFixed(1)} ms`);
+
+function rebalance(shares, i, x) {
+  const n = shares.length, rest = shares.reduce((a, v, j) => (j === i ? a : a + v), 0);
+  return shares.map((v, j) => (j === i ? x : rest > 1e-9 ? v * (1 - x) / rest : (1 - x) / (n - 1)));
+}
+
+function WhatIf({ r, caution, detail, onTry }) {
+  const cfg = CAUTION[caution];
+  const value = r.input.value;
+  const tickers = r.input.tickers;
+  const start = r.input.weights;
+  const longOnly = start.every((w) => w >= 0);
+  const [shares, setShares] = useState(start);
+  const [bound, setBound] = useState(null);         // { s: engine binding, kind, rows }
+  const [err, setErr] = useState(null);
+  const [out, setOut] = useState(null);
+  useEffect(() => {
+    if (!longOnly || tickers.length < 2) return undefined;
+    let gone = false;
+    (async () => {
+      try {
+        const [eng, d] = await Promise.all([loadEngine(), api("POST", "/api/scenarios",
+          { holdings: tickers.map((t, i) => ({ ticker: t, weight: start[i] })), years: r.input.years, source: r.input.source })]);
+        if (gone) return;
+        const R = window.QreEngine.decodeReturns(d.returns, d.rows, d.cols);
+        setBound({ s: eng.bind(R, d.rows, d.cols), rows: d.rows, dates: d.dates });
+      } catch (e) { if (!gone) setErr(e.message || String(e)); }
+    })();
+    return () => { gone = true; };
+  }, [tickers.join(), r.input.years, r.input.source]);
+  useEffect(() => {
+    if (!bound) return;
+    const t0 = performance.now();
+    const x = bound.s.risk(Float64Array.from(shares), cfg.c, 1);
+    setOut({ ...x, ms: performance.now() - t0 });
+  }, [bound, shares.join(), caution]);
+  const base = useMemo(() => (bound ? bound.s.risk(Float64Array.from(start), cfg.c, 1) : null), [bound, caution]);
+  if (!longOnly) return html`<p class="caption">The sliders work for portfolios without short positions.</p>`;
+  if (err) return html`<p class="caption">The sliders could not start: ${err}</p>`;
+  if (!bound || !out) return html`<p class="caption" role="status"><span class="spinner"></span> Getting the past days ready…</p>`;
+  const head = (x) => (cfg.es ? x.es : x.var) * value;
+  const now = head(out), was = head(base);
+  const moved = shares.some((v, i) => Math.abs(v - start[i]) > 0.0005);
+  const esShare = (i) => (out.es > 0 ? out.contrib[i] / out.es : 0);
+  const max = Math.max(...shares, ...tickers.map((_, i) => esShare(i)), 0.01);
+  return html`<div class="whatif">
+    <div class="wi-number" aria-live="polite">
+      <span class=${"wi-big " + (now > was * 1.005 ? "neg" : now < was * 0.995 ? "pos" : "")}>${money(now)}</span>
+      <span class="caption">${moved ? html`${now >= was ? "▲" : "▼"} ${money(Math.abs(now - was))} from ${money(was)} with today's mix` : "today's mix: drag a slider"}</span>
+    </div>
+    <div class="wi-rows">${tickers.map((t, i) => html`<div class="wi-row" key=${t}>
+      <label for=${"wi-" + i}><b>${t}</b></label>
+      <input id=${"wi-" + i} type="range" min="0" max="100" step="1" value=${Math.round(shares[i] * 100)}
+        aria-valuetext=${`${pct(shares[i], 0)} of the money, ${pct(esShare(i), 0)} of the bad days`}
+        onInput=${(e) => setShares(rebalance(shares, i, Number(e.target.value) / 100))} />
+      <span class="wi-pct">${pct(shares[i], 0)}</span>
+      <div class="wi-bar" aria-hidden="true">
+        <i style=${{ width: (100 * shares[i] / max) + "%" }}></i>
+        <i class="bad" style=${{ width: (100 * Math.max(0, esShare(i)) / max) + "%" }}></i></div>
+      <span class="wi-pct caption">${pct(Math.abs(esShare(i)) < 0.005 ? 0 : esShare(i), 0)}</span>
+    </div>`)}</div>
+    <p class="caption wi-legend"><span class="wi-key"></span> share of the money · <span class="wi-key bad"></span> share of the losses on the bad days</p>
+    <div class="flownav wi-actions">
+      <button type="button" class="secondary small" disabled=${!moved} onClick=${() => setShares(start)}>Back to today's mix</button>
+      ${onTry ? html`<button type="button" class="run small" disabled=${!moved} onClick=${() => onTry({ tickers, weights: shares })}>Retell the story with this mix</button>` : null}
+    </div>
+    ${detail === "all" ? html`<p class="tech">Recomputed in ${fmtMs(out.ms)} on this device (${bound.s.kind === "webassembly" ? "C++ compiled to WebAssembly" : "JavaScript fallback"}), historical simulation over ${bound.rows.toLocaleString()} days; ${level(cfg.c)}% ${cfg.es ? "ES" : "VaR"} ${pct(cfg.es ? out.es : out.var, 2)}, ES split by Euler allocation.</p>` : null}
+  </div>`;
+}
+
 // ---- step 3: the story
-function buildCards({ r, stress, opt, caution, detail = "more" }) {
+function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
   const cfg = CAUTION[caution];
   const c = cfg.c;
@@ -1753,6 +1830,15 @@ function buildCards({ r, stress, opt, caution, detail = "more" }) {
       tech: `Euler risk contributions to portfolio volatility (w_i · (Σw)_i / w'Σw); top: ${top.ticker} ${pct(top.risk_contribution, 1)} of risk on ${pct(top.weight, 1)} of value.` });
   }
 
+  //Phase 31: drag the mix and watch the bad day move, computed on this device
+  if (assets.length > 1 && r.input.weights.every((w) => w >= 0)) {
+    cards.push({ key: "try", title: "Try a different mix", number: null,
+      text: html`Drag a slider to put more or less money into a holding; the others make room. The bad day is worked out again from the same ${nDays.toLocaleString()} past days as you drag, so you can see which holdings drive it.`,
+      picture: html`<${WhatIf} r=${r} caution=${caution} detail=${detail} onTry=${onTry} />`, terms: ["var", "risk_share"],
+      how: `Every time you move a slider we replay all ${nDays.toLocaleString()} past days with the new mix, sort the losses, and read off the line. It runs on your own device, so it keeps up with your finger. It uses only the past days themselves (one of the ${nModels} methods), so its number can differ a little from the combined estimate.`,
+      tech: "Historical-simulation VaR/ES and Euler ES contributions from the scenario kernel (cpp/include/qre/kernel/scenario.hpp), compiled to WebAssembly; returns from /api/scenarios." });
+  }
+
   if (opt && opt.suggested && opt.current && opt.suggested.vol < opt.current.vol * 0.97) {
     const cut = 1 - opt.suggested.vol / opt.current.vol;
     cards.push({ key: "calmer", title: "A calmer mix of the same holdings", number: cut, numberClass: "pos", numberFormat: (x) => "−" + pct(x, 0) + " swings",
@@ -1764,7 +1850,7 @@ function buildCards({ r, stress, opt, caution, detail = "more" }) {
       tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
   //"Just the gist": the four cards that matter most
-  return detail === "gist" ? cards.filter((k) => ["bad", "crisis", "where", "calmer"].includes(k.key)) : cards;
+  return detail === "gist" ? cards.filter((k) => ["bad", "crisis", "where", "try", "calmer"].includes(k.key)) : cards;
 }
 
 function StoryCard({ card, detail }) {
@@ -1784,7 +1870,8 @@ function StoryCard({ card, detail }) {
 function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(plan);
-  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail }) : []), [r, extras, detail]);
+  const onTry = (a) => onApply({ ...a, label: "your mix" });
+  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail, onTry }) : []), [r, extras, detail]);
   const [i, setI] = useState(0);
   useEffect(() => { setI((k) => Math.min(k, cards.length)); }, [cards.length]);
   const total = cards.length + 1;                   // the last card is the ending
@@ -2004,7 +2091,7 @@ function App() {
     ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail}
         onDone=${() => { go("dashboard"); setTab("overview"); }} onRestart=${() => go("welcome")}
         onChangePlan=${(d) => { const np = { ...plan, value: Number(d.value), caution: d.caution }; setPlan(np); tell(pick, np); }}
-        onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \(calmer mix\))?$/, " (calmer mix)"),
+        onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \((calmer|your) mix\))?$/, ` (${a.label || "calmer mix"})`),
           holdings: a.tickers.map((t, i) => ({ ticker: t, weight: Math.round(10000 * a.weights[i]) / 100 })) }; setPick(p); tell(p); }} /></main>` : null}
     ${stage !== "dashboard" ? null : html`<div class="layout">
       <${PortfolioForm} status=${status} examples=${examples} onRun=${run} busy=${busy} live=${live} setLive=${setLive} apply=${apply}

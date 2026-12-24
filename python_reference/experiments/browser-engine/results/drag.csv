@@ -1,0 +1,2 @@
+wasm_bytes,wasm_fetch_compile_ms,card_ready_ms_after_click,drag_steps,number_changed_steps,input_to_next_frame_median_ms,input_to_next_frame_p95_ms,input_to_next_frame_max_ms
+4117,8.2,347,100,99,16.6,18.3,19.4

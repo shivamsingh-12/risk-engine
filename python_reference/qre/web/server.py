@@ -20,6 +20,7 @@ Binds to 127.0.0.1 by default: this is a local tool. Analyses run one at a time 
 core). The public demo (Phase 23, qre.web.demo) serves the same routes with limits, and adds GET /stream/<token>, a
 WebSocket passed through to that visitor's qre_stream. GET /healthz answers {"ok": true} in both.
 """
+import base64
 import contextlib
 import json
 import math
@@ -183,6 +184,32 @@ class App:
                     except data.DataError:
                         pass
         return {"prices": found, "missing": [t for t in tickers if t not in found], "source": source}
+
+    def scenarios(self, req):
+        """Phase 31: the daily returns behind a portfolio, for the scenario engine that runs in the browser
+        (static/engine.js). Weights are not needed: the sliders change them on the visitor's device. The returns are
+        float32, little-endian, row-major (days x holdings), base64: half the size of float64 and still far below the
+        precision of a price."""
+        tickers = data.normalize_tickers([h.get("ticker", "") for h in (req.get("holdings") or [])])
+        if not tickers:
+            raise data.DataError("add at least one holding")
+        years = int(req.get("years", 3))
+        if not 2 <= years <= 15:
+            raise data.DataError("history must be between 2 and 15 years")
+        source = req.get("source", "yahoo")
+        if source not in self.fetchers:
+            raise data.DataError(f"unknown data source '{source}'")
+        today = data.bundled_last_date() if source == "bundled" else self.clock().date()
+        start, end = data.date_range(years, today)
+        dates, ticks, prices, cached = self.cache.get(source, tickers, start, end, self.fetchers[source])
+        if list(ticks) != tickers:
+            raise data.DataError("data source returned different tickers than requested")
+        dates, prices, notes = data.prepare(dates, tickers, prices, min_rows=250 + 100 + 30)
+        p = np.asarray(prices, dtype=float)
+        r = (p[1:] / p[:-1] - 1.0).astype("<f4")
+        return {"tickers": tickers, "dates": list(dates[1:]), "rows": int(r.shape[0]), "cols": int(r.shape[1]),
+                "returns": base64.b64encode(r.tobytes()).decode("ascii"), "encoding": "float32-le-rowmajor-base64",
+                "source": source, "cached": cached, "notes": notes}
 
     @staticmethod
     def _value(req):
@@ -423,6 +450,7 @@ def make_handler(app):
                "Content-Security-Policy": CSP.format(ws="" if app.public else " ws://127.0.0.1:*")}
     routes = {"/api/analyze": app.analyze, "/api/stress": app.stress, "/api/optimize": app.optimize, "/api/options": app.options,
               "/api/quotes": app.latest_prices,
+              "/api/scenarios": app.scenarios,
               "/api/stream/start": app.stream_start, "/api/stream/stop": app.stream_stop}
 
     class Handler(BaseHTTPRequestHandler):

@@ -396,6 +396,12 @@ class DemoApp(App):
         r = {"tickers": sorted({str(t).strip().upper()[:12] for t in raw if str(t).strip()}), "source": "stored"}
         return self._cached("quotes", r, super().latest_prices)
 
+    def scenarios(self, req):
+        """Phase 31: one stored answer per set of holdings and years, whatever the weights (the sliders move them)."""
+        r = self._clean(req, years=3)
+        r["holdings"] = [{"ticker": h["ticker"], "weight": 1.0} for h in r["holdings"]]
+        return self._cached("scenarios", r, super().scenarios)
+
     def stress(self, req):
         r = self._clean(req, value=100000, shocks=None, horizon_days=10, confidence=0.99, reverse_loss=0.2)
         r["shocks"] = r["shocks"] or []

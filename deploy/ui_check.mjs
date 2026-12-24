@@ -4,7 +4,8 @@
 //   node ui_check.mjs http://localhost:8000
 //
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
-// the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
+// recomputed in the page by WebAssembly (Phase 31), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -240,13 +241,37 @@ await check("settings and the last portfolio are remembered; dark theme is acces
   await resume.getByRole("button").click();
   await page.locator(".card").first().waitFor({ timeout: 90000 });
   const dots = await page.locator(".dots .dot").count();
-  must(dots <= 5, `gist story has ${dots} cards`);
+  must(dots <= 6, `gist story has ${dots} cards`);
   const note = await axe(page, "story card, dark");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Forget my settings and last portfolio" }).click();
   await page.getByRole("button", { name: "Close settings" }).click();
   must(await page.evaluate(() => !document.documentElement.dataset.theme), "forgetting kept the theme");
   return `gist: ${dots - 1} cards; ${note}`;
+});
+
+// Phase 31: drag a slider and the bad day is recomputed in the page, by the C++ kernel compiled to WebAssembly
+await check("dragging a slider recomputes the bad day in the page", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: "Try a different mix" }).click();
+  const big = page.locator(".wi-big");
+  await big.waitFor({ timeout: 30000 });
+  const kind = await page.evaluate(async () => (await QreEngine.load()).kind);
+  must(kind === "webassembly", `engine is ${kind}`);
+  const before = await big.innerText();
+  let posts = 0;
+  const count = (req) => { if (req.method() === "POST") posts++; };
+  page.on("request", count);
+  for (const v of ["70", "10", "45"]) await page.locator("#wi-0").fill(v);
+  await page.waitForTimeout(200);
+  page.off("request", count);
+  const after = await big.innerText();
+  must(after !== before, `the number stayed at ${before}`);
+  must(posts === 0, `${posts} requests to the server while dragging`);
+  const note = await axe(page, "sliders");
+  return `${before} → ${after}, no requests; ${note}`;
 });
 
 // Phase 30: holdings come in from a broker's file, a pasted table or a screenshot, read in the browser

@@ -1,0 +1,4 @@
+engine,portfolios,max_abs_diff_var,max_abs_diff_es,max_abs_diff_contrib,max_rel_diff_vol,tail_day_count_mismatches,var_and_es_bitwise_equal_to_native
+native,300,2.776e-17,9.714e-17,0.000e+00,2.345e-15,0,300
+wasm,300,2.776e-17,9.714e-17,0.000e+00,2.345e-15,0,300
+js,300,2.776e-17,9.714e-17,0.000e+00,2.345e-15,0,300

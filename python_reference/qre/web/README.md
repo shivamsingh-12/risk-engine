@@ -69,6 +69,15 @@ market funds, options, totals, a symbol that could not be read). The screenshot 
 `python tools/fetch_ocr.py` downloads the pinned packages and checks their sha512 hashes (the Docker build runs it);
 without it the screenshot button is hidden. The reader's tests: `node --test python_reference/tests/js/imports.test.cjs`.
 
+**Drag to see (Phase 31)**
+
+The story's "Try a different mix" card has a slider per holding (long-only portfolios); the others make room as one
+moves, and the bad day and each holding's share of the bad days are recomputed on the visitor's device as they drag.
+The page fetches the daily returns once (`POST /api/scenarios`: float32, row-major, base64) and runs the scenario
+kernel (`cpp/include/qre/kernel/scenario.hpp`) compiled to WebAssembly (`static/engine/qre.wasm`, rebuilt by
+`cpp/wasm/build.sh`; needs clang and wasm-ld) through `static/engine.js`, which also holds a JavaScript copy as a
+fallback. "Retell the story with this mix" runs the full analysis on the new weights.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved
