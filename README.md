@@ -2,8 +2,6 @@
 
 qre is a C++23 risk engine with a Python reference implementation of every model. I built it as a learning project, to learn the math used in finance by implementing it from first principles: from probability and linear algebra through option pricing, stochastic volatility, tail risk and credit, to hedging and trade execution.
 
-**Status:** the 18 phases of the original plan are done. The engine prices derivatives, simulates portfolios, forecasts and backtests risk across ten models, and runs as a command-line tool and as a web app. Phase 19 onward extends it.
-
 **Live demo:** https://qre-risk-engine.onrender.com. It runs on a free server that sleeps after 15 idle minutes, so the first visit can take about a minute. Prices are daily closes, updated automatically each trading evening; `python_reference/qre/web/README.md` lists the demo's limits.
 
 **How it was built**  
