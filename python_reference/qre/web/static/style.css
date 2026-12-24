@@ -458,3 +458,13 @@ header { flex-wrap: wrap; }
 .ftrack i.neg { background: var(--good); }
 .ftrack i.spec { background: var(--muted); }
 .fval { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Phase 35: the link network */
+.netwrap { display: grid; gap: 8px; justify-items: center; }
+.net { width: min(100%, 320px); height: auto; }
+.net .link { stroke: var(--s1); stroke-linecap: round; transition: stroke-width .6s ease, opacity .6s ease; }
+.net .link.neg { stroke: var(--good); stroke-dasharray: 3 3; }
+.net .node { fill: var(--panel); stroke: var(--s1); stroke-width: 2; }
+.net .nodelabel { font-size: 10px; fill: var(--ink); font-weight: 600; }
+:root[data-motion="reduce"] .net .link { transition: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .net .link { transition: none; } }

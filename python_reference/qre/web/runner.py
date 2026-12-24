@@ -57,7 +57,8 @@ def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=N
         text = (f"data = {data}\nweights = {weights_txt}\nconfidence = {', '.join(repr(c) for c in confidence)}\n"
                 f"window = {window}\nmodels = {', '.join(models)}\ncombination = {combination}\n"
                 f"burn = {burn}\n" + (f"regimes = {regimes}\n" if regimes else "")
-                + (f"factors = {fpath}\nfactor_split = sequential\n" if fpath else "") + f"output = {out}\n")
+                + (f"factors = {fpath}\nfactor_split = sequential\n" if fpath else "")
+                + ("dependence = on\n" if len(tickers) > 1 else "") + f"output = {out}\n")
         conf_path = os.path.join(work, "run.conf")
         with open(conf_path, "w") as fh:
             fh.write(text)
@@ -94,6 +95,7 @@ def read_report(out, confidence):
                                 "mean_fz0": float(r["mean_fz0"])})
     res["regime"] = read_regime(out)
     res["factors"] = read_factors(out)
+    res["dependence"] = read_dependence(out)
     for c in confidence:
         tag = "%g" % (100 * c)
         rows = _rows(os.path.join(out, f"forecasts_{tag}.csv"))
@@ -135,3 +137,20 @@ def read_factors(out):
     return {"factors": facs, "specific_share": float(rows["specific"]["share"]), "total_var": float(rows["total"]["contribution"]),
             "alpha": float(rows["alpha"]["beta"]), "r2": float(rows["r2"]["beta"]), "days": int(rows["days"]["beta"]),
             "assets": [{"asset": b["asset"], "beta": {k["factor"]: float(b[k["factor"]]) for k in facs}} for b in betas]}
+
+
+def read_dependence(out):
+    """Phase 35: dependence.csv (pairs of holdings, the weighted portfolio row, the day counts), or None."""
+    path = os.path.join(out, "dependence.csv")
+    if not os.path.exists(path):
+        return None
+    keys = ["corr_all", "corr_calm", "corr_stress", "tau", "lambda_05", "lambda_10"]
+    pairs, avg, days = [], None, {}
+    for r in _rows(path):
+        if r["a"] == "days":
+            days = dict(x.split("=") for x in (r["b"], r["corr_all"], r["corr_calm"]))
+        elif r["a"] == "portfolio":
+            avg = {k: float(r[k]) for k in keys}
+        else:
+            pairs.append({"a": r["a"], "b": r["b"], **{k: float(r[k]) for k in keys}})
+    return {"pairs": pairs, "avg": avg, "stress_days": int(days.get("stress", 0)), "calm_days": int(days.get("calm", 0))}

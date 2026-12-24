@@ -32,6 +32,7 @@ class RunConfig:
     regimes: int = 0                # Phase 32: 0 = off, 2 or 3 regimes, -1 = "auto" (lower BIC of 2 and 3)
     factors: str = ""               # Phase 34: CSV of daily factor returns (date, one column per factor)
     factor_sequential: bool = False  # Phase 34: factor_split = sequential (orthogonalized in order) | euler
+    dependence: bool = False        # Phase 35: dependence = on: calm and bad-day correlations, tail dependence
     output: str = "runs/latest"
 
 
@@ -119,6 +120,10 @@ def parse_config(text):
                 c.seed = _int(key, v)
             elif key == "factors":
                 c.factors = v
+            elif key == "dependence":
+                if v not in ("on", "off"):
+                    raise ValueError("dependence must be on or off")
+                c.dependence = v == "on"
             elif key == "factor_split":
                 if v not in ("euler", "sequential"):
                     raise ValueError("factor_split must be euler or sequential")
@@ -166,4 +171,5 @@ def canonical(c):
             + ("" if c.regimes == 0 else "regimes = auto\n" if c.regimes < 0 else f"regimes = {c.regimes}\n")
             + (f"factors = {c.factors}\n" if c.factors else "")
             + ("factor_split = sequential\n" if c.factor_sequential else "")
+            + ("dependence = on\n" if c.dependence else "")
             + f"output = {c.output}\n")

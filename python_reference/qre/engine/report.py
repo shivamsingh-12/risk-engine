@@ -70,6 +70,15 @@ def write_report(r, out_dir):
             fb.write("asset" + "".join(f",{n}" for n in f.names) + "\n")
             for j, a in enumerate(r.tickers):
                 fb.write(a + "".join(f",{_g(f.asset_beta[j, k])}" for k in range(len(f.names))) + "\n")
+    if r.dependence is not None:                     # Phase 35
+        d = r.dependence
+        keys = ["corr_all", "corr_calm", "corr_stress", "tau", "lambda_05", "lambda_10"]
+        with open(os.path.join(out_dir, "dependence.csv"), "w") as dp:
+            dp.write("a,b," + ",".join(keys) + "\n")
+            for p in d.pairs:
+                dp.write(f"{p['a']},{p['b']}," + ",".join(_g(p[k]) for k in keys) + "\n")
+            dp.write("portfolio,weighted," + ",".join(_g(d.avg[k]) for k in keys) + "\n")
+            dp.write(f"days,stress={d.stress_days},calm={d.calm_days},threshold={_g(d.threshold)},,,,\n")
     filled = int(sum(r.quality.internal_missing))
     with open(os.path.join(out_dir, "manifest.txt"), "w") as man:
         man.write(f"qre_version = {VERSION}\n[config]\n{canonical(cfg)}[data]\nfnv1a64 = {r.data_hash:016x}\n"

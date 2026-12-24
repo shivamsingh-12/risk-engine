@@ -1,0 +1,6 @@
+trial,all_days,own_worst_10pct_days,turbulent_by_past_volatility,calm_by_past_volatility
+0,0.507,-0.347,0.511,0.506
+1,0.494,-0.325,0.413,0.514
+2,0.491,-0.347,0.434,0.493
+mean of 200,0.502,-0.324,0.500,0.501
+sd of 200,0.013,0.063,0.030,0.019
