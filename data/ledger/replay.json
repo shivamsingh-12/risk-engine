@@ -1,0 +1,2294 @@
+{
+ "made": "2026-12-21",
+ "models": [
+  "historical",
+  "parametric",
+  "ewma",
+  "fhs",
+  "garch",
+  "fhs_garch",
+  "garch_t",
+  "garch_evt"
+ ],
+ "window": 250,
+ "portfolios": [
+  {
+   "portfolio": "Six large stocks",
+   "levels": [
+    {
+     "confidence": 0.99,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 73,
+     "expected": 52.8,
+     "kupiec_p": 0.0081,
+     "christoffersen_p": 0.1028,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 6,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 9,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 0,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 1,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 6,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 1,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 7,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 5,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 3,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 3,
+       "expected": 2.44,
+       "light": "green"
+      }
+     ]
+    },
+    {
+     "confidence": 0.975,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 154,
+     "expected": 131.9,
+     "kupiec_p": 0.0572,
+     "christoffersen_p": 0.4861,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 5,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 12,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 15,
+       "expected": 6.33,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 11,
+       "expected": 6.3,
+       "light": "yellow"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 3,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 6,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 10,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 3,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 5,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 12,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 6,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 9,
+       "expected": 6.33,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 4,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 9,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 3,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 6,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 6,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 8,
+       "expected": 6.1,
+       "light": "green"
+      }
+     ]
+    },
+    {
+     "confidence": 0.95,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 254,
+     "expected": 263.8,
+     "kupiec_p": 0.5355,
+     "christoffersen_p": 0.6031,
+     "traffic_light": "green",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 9,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 18,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 22,
+       "expected": 12.65,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 6,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 13,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 16,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 10,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 7,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 15,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 14,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 5,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 8,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 20,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 10,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 11,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 10,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 17,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 8,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 12,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 9,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 14,
+       "expected": 12.2,
+       "light": "green"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "portfolio": "Big tech",
+   "levels": [
+    {
+     "confidence": 0.99,
+     "from": "2013-05-22",
+     "to": "2026-12-21",
+     "days": 3417,
+     "breaches": 56,
+     "expected": 34.2,
+     "kupiec_p": 0.0006,
+     "christoffersen_p": 0.9317,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2013,
+       "days": 155,
+       "breaches": 1,
+       "expected": 1.55,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 6,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 5,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 5,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 6,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 7,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 3,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 6,
+       "expected": 2.44,
+       "light": "yellow"
+      }
+     ]
+    },
+    {
+     "confidence": 0.975,
+     "from": "2013-05-22",
+     "to": "2026-12-21",
+     "days": 3417,
+     "breaches": 107,
+     "expected": 85.4,
+     "kupiec_p": 0.0228,
+     "christoffersen_p": 0.1762,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2013,
+       "days": 155,
+       "breaches": 5,
+       "expected": 3.88,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 10,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 7,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 9,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 11,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 3,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 11,
+       "expected": 6.33,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 6,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 10,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 1,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 10,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 7,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 9,
+       "expected": 6.1,
+       "light": "green"
+      }
+     ]
+    },
+    {
+     "confidence": 0.95,
+     "from": "2013-05-22",
+     "to": "2026-12-21",
+     "days": 3417,
+     "breaches": 176,
+     "expected": 170.9,
+     "kupiec_p": 0.6874,
+     "christoffersen_p": 0.1867,
+     "traffic_light": "green",
+     "years": [
+      {
+       "year": 2013,
+       "days": 155,
+       "breaches": 7,
+       "expected": 7.75,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 16,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 11,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 11,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 12,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 19,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 8,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 13,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 11,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 19,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 6,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 14,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 12,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 17,
+       "expected": 12.2,
+       "light": "green"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "portfolio": "60/40 stocks and bonds",
+   "levels": [
+    {
+     "confidence": 0.99,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 87,
+     "expected": 52.8,
+     "kupiec_p": 0.0,
+     "christoffersen_p": 0.0174,
+     "traffic_light": "red",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 5,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 7,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 8,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 1,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 5,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 5,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 6,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 5,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 7,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 6,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 3,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 5,
+       "expected": 2.44,
+       "light": "yellow"
+      }
+     ]
+    },
+    {
+     "confidence": 0.975,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 158,
+     "expected": 131.9,
+     "kupiec_p": 0.0254,
+     "christoffersen_p": 0.0703,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 8,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 14,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 11,
+       "expected": 6.33,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 1,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 9,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 4,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 7,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 11,
+       "expected": 6.3,
+       "light": "yellow"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 7,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 9,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 10,
+       "expected": 6.33,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 4,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 13,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 3,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 6,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 7,
+       "expected": 6.1,
+       "light": "green"
+      }
+     ]
+    },
+    {
+     "confidence": 0.95,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 270,
+     "expected": 263.8,
+     "kupiec_p": 0.694,
+     "christoffersen_p": 0.0568,
+     "traffic_light": "green",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 12,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 19,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 19,
+       "expected": 12.65,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 5,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 12,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 15,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 9,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 13,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 12,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 17,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 8,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 9,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 21,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 8,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 14,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 10,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 18,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 10,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 11,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 12,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 16,
+       "expected": 12.2,
+       "light": "green"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "portfolio": "Multi-asset",
+   "levels": [
+    {
+     "confidence": 0.99,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 72,
+     "expected": 52.8,
+     "kupiec_p": 0.0116,
+     "christoffersen_p": 0.0004,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 6,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 1,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 0,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 8,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 7,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 4,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 1,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 2,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 5,
+       "expected": 2.44,
+       "light": "yellow"
+      }
+     ]
+    },
+    {
+     "confidence": 0.975,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 155,
+     "expected": 131.9,
+     "kupiec_p": 0.0471,
+     "christoffersen_p": 0.0221,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 9,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 12,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 10,
+       "expected": 6.33,
+       "light": "green"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 1,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 9,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 7,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 2,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 7,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 10,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 9,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 6,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 4,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 12,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 11,
+       "expected": 6.33,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 10,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 1,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 8,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 5,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 12,
+       "expected": 6.1,
+       "light": "yellow"
+      }
+     ]
+    },
+    {
+     "confidence": 0.95,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 259,
+     "expected": 263.8,
+     "kupiec_p": 0.7635,
+     "christoffersen_p": 0.1404,
+     "traffic_light": "green",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 13,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 22,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 16,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 5,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 13,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 16,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 5,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 13,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 14,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 15,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 10,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 7,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 20,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 7,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 13,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 7,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 19,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 8,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 12,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 8,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 16,
+       "expected": 12.2,
+       "light": "green"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "portfolio": "Long stocks, short financials",
+   "levels": [
+    {
+     "confidence": 0.99,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 83,
+     "expected": 52.8,
+     "kupiec_p": 0.0001,
+     "christoffersen_p": 0.0003,
+     "traffic_light": "red",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 3,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 5,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 7,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 2,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 2,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 6,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 6,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 6,
+       "expected": 2.52,
+       "light": "yellow"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 2,
+       "expected": 2.51,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 5,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 5,
+       "expected": 2.53,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 4,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 6,
+       "expected": 2.51,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 2,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 3,
+       "expected": 2.52,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 3,
+       "expected": 2.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 4,
+       "expected": 2.44,
+       "light": "green"
+      }
+     ]
+    },
+    {
+     "confidence": 0.975,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 151,
+     "expected": 131.9,
+     "kupiec_p": 0.0991,
+     "christoffersen_p": 0.0052,
+     "traffic_light": "yellow",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 6,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 10,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 12,
+       "expected": 6.33,
+       "light": "yellow"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 9,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 4,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 12,
+       "expected": 6.3,
+       "light": "yellow"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 6,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 7,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 4,
+       "expected": 6.28,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 11,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 3,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 11,
+       "expected": 6.33,
+       "light": "yellow"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 7,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 12,
+       "expected": 6.28,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 4,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 5,
+       "expected": 6.3,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 6,
+       "expected": 6.25,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 7,
+       "expected": 6.1,
+       "light": "green"
+      }
+     ]
+    },
+    {
+     "confidence": 0.95,
+     "from": "2006-01-03",
+     "to": "2026-12-21",
+     "days": 5275,
+     "breaches": 273,
+     "expected": 263.8,
+     "kupiec_p": 0.5611,
+     "christoffersen_p": 0.0054,
+     "traffic_light": "green",
+     "years": [
+      {
+       "year": 2006,
+       "days": 251,
+       "breaches": 12,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2007,
+       "days": 251,
+       "breaches": 15,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2008,
+       "days": 253,
+       "breaches": 17,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2009,
+       "days": 252,
+       "breaches": 7,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2010,
+       "days": 252,
+       "breaches": 15,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2011,
+       "days": 252,
+       "breaches": 8,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2012,
+       "days": 250,
+       "breaches": 10,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2013,
+       "days": 252,
+       "breaches": 14,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2014,
+       "days": 252,
+       "breaches": 11,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2015,
+       "days": 252,
+       "breaches": 16,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2016,
+       "days": 252,
+       "breaches": 16,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2017,
+       "days": 251,
+       "breaches": 9,
+       "expected": 12.55,
+       "light": "green"
+      },
+      {
+       "year": 2018,
+       "days": 251,
+       "breaches": 23,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2019,
+       "days": 252,
+       "breaches": 6,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2020,
+       "days": 253,
+       "breaches": 16,
+       "expected": 12.65,
+       "light": "green"
+      },
+      {
+       "year": 2021,
+       "days": 252,
+       "breaches": 12,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2022,
+       "days": 251,
+       "breaches": 19,
+       "expected": 12.55,
+       "light": "yellow"
+      },
+      {
+       "year": 2023,
+       "days": 250,
+       "breaches": 12,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2024,
+       "days": 252,
+       "breaches": 11,
+       "expected": 12.6,
+       "light": "green"
+      },
+      {
+       "year": 2025,
+       "days": 250,
+       "breaches": 13,
+       "expected": 12.5,
+       "light": "green"
+      },
+      {
+       "year": 2026,
+       "days": 244,
+       "breaches": 11,
+       "expected": 12.2,
+       "light": "green"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

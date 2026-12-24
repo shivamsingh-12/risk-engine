@@ -36,6 +36,16 @@ jobs:
           pip install numpy yfinance
           python3 tools/update_prices.py | tee -a "$GITHUB_STEP_SUMMARY"
 
+      #Phase 33: settle yesterday's forecasts with today's closes, then write tomorrow's (only if today's close is
+      #stored: a forecast is never written for a day whose prices already exist). Committed with the prices, so the
+      #git history shows each forecast arriving before its outcome.
+      - name: Track record
+        if: steps.update.outputs.updated == 'true'
+        run: |
+          pip install scipy
+          PYTHONPATH=python_reference python3 -m qre.web.ledger update | tee -a "$GITHUB_STEP_SUMMARY"
+          PYTHONPATH=python_reference python3 -m qre.web.ledger verify
+
       - name: Build the demo with the new prices and check it
         if: steps.update.outputs.updated == 'true'
         run: |
@@ -51,8 +61,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/market_data/long_history_close.csv
-          git commit -m "Data: prices to $LAST"
+          git add data/market_data/long_history_close.csv data/ledger
+          git commit -m "Data: prices to $LAST, track record"
           git pull --rebase origin main
           git push origin HEAD:main
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

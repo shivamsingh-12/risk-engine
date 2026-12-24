@@ -429,3 +429,22 @@ header { flex-wrap: wrap; }
 .wxlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 :root[data-motion="reduce"] .wx * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .wx * { animation: none !important; } }
+
+/* Phase 33: the track record */
+.scoreboard { display: grid; gap: 12px; max-width: 680px; text-align: left; }
+.scoreboard h4 { margin: 10px 0 6px; }
+.tl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.tl i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.tl-green i, .sbyears i.tl-green { background: var(--good); }
+.tl-yellow i, .sbyears i.tl-yellow { background: var(--warn); }
+.tl-red i, .sbyears i.tl-red { background: var(--bad); }
+.sb-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sbtable { width: 100%; font-size: 13.5px; }
+.sbtable td:not(:first-child), .sbtable th:not(:first-child) { text-align: right; }
+.sbrow { display: grid; grid-template-columns: minmax(150px, 1fr) 2fr; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.sbname { display: grid; }
+.sbyears { display: flex; flex-wrap: wrap; gap: 3px; }
+.sbyears i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.sblegend { display: flex; gap: 14px; flex-wrap: wrap; }
+.sb-chain { margin-top: 4px; }
+@media (max-width: 560px) { .sbrow { grid-template-columns: 1fr; } }

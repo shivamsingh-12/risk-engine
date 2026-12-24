@@ -35,6 +35,8 @@ WORKDIR /app
 COPY deploy/requirements.txt deploy/requirements.txt
 RUN pip install --no-cache-dir -r deploy/requirements.txt
 COPY data/market_data/long_history_close.csv data/market_data/
+# The track record (Phase 33): the nightly forecasts and their outcomes, and the 20-year replay
+COPY data/ledger data/ledger
 COPY python_reference/qre python_reference/qre
 # The screenshot reader (Phase 30): pinned npm packages, checked against their sha512 hashes; ~15 MB, kept out of git.
 COPY tools/fetch_ocr.py tools/
