@@ -139,6 +139,19 @@ namespace qre::engine{
             }
         }
 
+        if(r.has_dependence){
+            //Phase 35: dependence.csv, one row per pair of holdings and a last row "portfolio" (weighted averages)
+            const risk::dependence::Result& d = r.dependence;
+            auto dp = open(fs::path(dir) / "dependence.csv");
+            dp << "a,b,corr_all,corr_calm,corr_stress,tau,lambda_05,lambda_10\n";
+            for(const auto& p : d.pairs)
+                dp << p.a << "," << p.b << "," << num(p.corr_all) << "," << num(p.corr_calm) << "," << num(p.corr_stress) << ","
+                   << num(p.tau) << "," << num(p.lambda_05) << "," << num(p.lambda_10) << "\n";
+            dp << "portfolio,weighted," << num(d.corr_all) << "," << num(d.corr_calm) << "," << num(d.corr_stress) << ","
+               << num(d.tau) << "," << num(d.lambda_05) << "," << num(d.lambda_10) << "\n";
+            dp << "days,stress=" << d.stress_days << ",calm=" << d.calm_days << ",threshold=" << num(d.threshold) << ",,,,\n";
+        }
+
         auto man = open(fs::path(dir) / "manifest.txt");
         man << "qre_version = " << kVersion << "\n[config]\n" << canonical(cfg) << "[data]\n"
             << "fnv1a64 = " << hex64(r.data_hash) << "\nbytes = " << r.data_bytes << "\n"

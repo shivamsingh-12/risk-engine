@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 #include <Eigen/Dense>
+#include "qre/risk/dependence.hpp"
 #include "qre/risk/factors.hpp"
 #include "qre/models/hmm.hpp"
 #include "qre/core/exceptions.hpp"
@@ -62,6 +63,9 @@ namespace qre::engine{
         bool has_factors = false;
         risk::factors::Fit factors;
         std::vector<std::string> factor_days;
+        //Phase 35: how the holdings move together on calm and on bad days (config 'dependence')
+        bool has_dependence = false;
+        risk::dependence::Result dependence;
     };
 
     //64-bit FNV-1a of a byte string: a cheap fingerprint so a report can be tied to the exact input file
@@ -192,6 +196,12 @@ namespace qre::engine{
             }
             r.factors = risk::factors::fit(y, F, ft.tickers, A, cfg.factor_sequential);
             r.has_factors = true;
+        }
+        if(cfg.dependence && r.prices.cols() > 1){
+            Eigen::MatrixXd A(T - 1, r.prices.cols());
+            for(Eigen::Index t = 1; t < T; ++t) A.row(t - 1) = (r.prices.row(t).array() / r.prices.row(t - 1).array() - 1.0).matrix();
+            r.dependence = risk::dependence::analyze(A, r.weights, r.tickers);
+            r.has_dependence = true;
         }
         if(cfg.regimes != 0){
             std::vector<double> port(static_cast<std::size_t>(T - 1));

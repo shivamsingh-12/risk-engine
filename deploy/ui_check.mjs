@@ -6,7 +6,7 @@
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
 // recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the factor
-// breakdown (Phase 34), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// breakdown (Phase 34), the link network (Phase 35), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -304,6 +304,22 @@ await check("the drivers card splits the swings by factor", async () => {
   must(Math.abs(total - 100) <= vals.length, `shares add to ${total}%`);
   const note = await axe(page, "drivers");
   return `${await page.locator(".card h2").innerText()}: ${vals.join(", ")}; ${note}`;
+});
+
+// Phase 35: the link network switches between calm and rough days
+await check("the link network shows calm and rough days", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: /holdings (move together|stay about)/ }).click();
+  const net = page.locator("svg.net");
+  const calm = await net.getAttribute("aria-label");
+  await page.getByRole("radio", { name: "Rough days" }).click();
+  const rough = await net.getAttribute("aria-label");
+  must(calm !== rough && /average/.test(rough), `labels ${calm} / ${rough}`);
+  must((await page.locator("svg.net line.link").count()) >= 1, "no links drawn");
+  const note = await axe(page, "network");
+  return `${calm.replace(/^Links between holdings on /, "")} → ${rough.replace(/^Links between holdings on /, "")}; ${note}`;
 });
 
 // Phase 33: the track record opens from the header: the live record's check and the 20-year replay

@@ -58,6 +58,7 @@ const GLOSSARY = {
   stress: ["Stress test", "Replays a past crisis, or a shock you choose, on today's portfolio. It answers 'what if that happened again?' rather than 'how bad is an ordinary bad day?'"],
   whatif: ["Hypothetical shock", "You move one or more tickers by an amount you choose; every holding then moves by what its past correlations with them imply."],
   reverse: ["Reverse stress test", "Works backwards: how far the market would have to fall for the portfolio to lose an amount you choose."],
+  tail_dependence: ["Falling together", "How often holdings have their worst days on the same day. If two holdings were unrelated, one's worst 1-in-20 day would also be the other's only 1 time in 20; holdings that crash together do it far more often, which is when spreading money around helps least."],
   factor: ["Factor", "A broad force that moves many investments at once: the stock market as a whole, interest rates, oil, tech stocks. Comparing a portfolio's daily moves with these shows how much of its risk comes from each force, and how much is specific to its own picks."],
   beta: ["Beta", "How much a holding tends to move when the market (SPY) moves 1%. A beta of 1.3 means about 1.3% on average."],
   proxy: ["Proxied holding", "A holding that did not trade during a past crisis is stood in for by the market's moves times its beta, so the replay still covers it."],
@@ -1867,6 +1868,37 @@ function FactorBars({ fr }) {
     <p class="caption">Each yardstick counts what it adds beyond the ones above it in our list, starting with the stock market.</p>`;
 }
 
+// ------------------------------------------------------------------ Phase 35: do they fall together?
+// The engine's dependence report drawn as a network: each holding a dot, each link as thick as the pair's
+// correlation, on calm days or on rough days (split by the past 21 days' volatility, so a day's own return never
+// decides its group). Switching between them shows the links tighten.
+function LinkNetwork({ dep, assets }) {
+  const [mode, setMode] = useState("calm");
+  const show = assets.slice().sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight)).slice(0, 12);
+  const n = show.length, R = 80, C = 120;
+  const pos = Object.fromEntries(show.map((a, i) => [a.ticker, [C + R * Math.cos(2 * Math.PI * i / n - Math.PI / 2), C + R * Math.sin(2 * Math.PI * i / n - Math.PI / 2)]]));
+  const key = mode === "calm" ? "corr_calm" : "corr_stress";
+  const links = dep.pairs.filter((p) => pos[p.a] && pos[p.b]);
+  const maxW = Math.max(...show.map((a) => Math.abs(a.weight)), 1e-9);
+  return html`<div class="netwrap">
+    <${Segmented} label="Show" id="net-mode" value=${mode} onChange=${setMode} options=${[["calm", "Calm days"], ["stress", "Rough days"]]} />
+    <svg class="net" viewBox="0 0 240 240" role="img" aria-label=${`Links between holdings on ${mode === "calm" ? "calm" : "rough"} days: average ${num(dep.avg[key], 2)}`}>
+      ${links.map((p) => {
+        const c = p[key], [x1, y1] = pos[p.a], [x2, y2] = pos[p.b];
+        return html`<line key=${p.a + p.b} x1=${x1} y1=${y1} x2=${x2} y2=${y2} class=${"link" + (c < 0 ? " neg" : "")}
+          style=${{ strokeWidth: (0.5 + 7 * Math.abs(c)).toFixed(2), opacity: (0.25 + 0.75 * Math.abs(c)).toFixed(2) }}><title>${p.a}–${p.b}: ${num(c, 2)}</title></line>`;
+      })}
+      ${show.map((a) => {
+        const [x, y] = pos[a.ticker], rad = 7 + 9 * Math.abs(a.weight) / maxW;
+        const ang = Math.atan2(y - C, x - C), lx = x + (rad + 8) * Math.cos(ang), ly = y + (rad + 8) * Math.sin(ang) + 3.5;
+        const anchor = Math.abs(Math.cos(ang)) < 0.3 ? "middle" : Math.cos(ang) > 0 ? "start" : "end";
+        return html`<g key=${a.ticker}><circle cx=${x} cy=${y} r=${rad.toFixed(1)} class="node" />
+          <text x=${lx.toFixed(1)} y=${ly.toFixed(1)} text-anchor=${anchor} class="nodelabel">${a.ticker}</text></g>`; })}
+    </svg>
+    <p class="caption">Thicker lines: the two tend to move together${links.some((p) => p[key] < 0) ? "; dashed: they tend to move apart" : ""}. ${mode === "calm" ? `${dep.calm_days} calm days` : `${dep.stress_days} rough days`}, average link ${num(dep.avg[key], 2)}.</p>
+  </div>`;
+}
+
 // ---- step 3: the story
 function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
@@ -1993,6 +2025,18 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       picture: html`<${FactorBars} fr=${fr} />`, terms: ["factor", "beta"],
       how: `We compared each day's move of the portfolio over the last ${fr.days.toLocaleString()} days with the day's moves of ten simple yardsticks: the stock market, small companies, interest rates, company credit, markets abroad, gold, and tech, bank, oil and defensive stocks against the market. How strongly the portfolio follows each, and how much each swings, gives its share of the risk.`,
       tech: `OLS on ${fr.factors.length} ETF factors (market SPY, small IWM−SPY, rates IEF, credit HYG−IEF, abroad EFA−SPY, gold GLD, sector spreads vs SPY), ${fr.days} days, R² ${num(fr.r2, 2)}; sequential split (each factor orthogonalized on the ones before it, market first; shares β_k² var(g_k) + residual variance, exact; market β = one-factor β).` });
+  }
+
+  //Phase 35: do the holdings fall together?
+  const dep = r.risk.dependence;
+  if (dep && dep.avg && assets.length > 1) {
+    const lam = dep.avg.lambda_05, up = dep.avg.corr_stress - dep.avg.corr_calm;
+    cards.push({ key: "together", title: up > 0.05 ? "When markets get rough, your holdings move together more" : "Your holdings stay about as linked when markets get rough",
+      number: lam, numberFormat: (x) => pct(x, 0), numberNote: "of their worst days land on the same day (chance alone: 5%)",
+      text: html`Spreading money around helps because holdings rarely all fall at once. On calm days their average link is <b>${num(dep.avg.corr_calm, 2)}</b>; on rough days it is <b>${num(dep.avg.corr_stress, 2)}</b>${up > 0.05 ? html`, so the protection from spreading out is weakest exactly when you need it` : null}. When one holding has one of its worst 1-in-20 days, another has one too ${pct(lam, 0)} of the time.`,
+      picture: html`<${LinkNetwork} dep=${dep} assets=${assets} />`, terms: ["tail_dependence", "correlation"],
+      how: "We split the days by how rough the three weeks before them were. On the calmest half and on the roughest fifth, we measured how closely each pair of holdings moved together. Separately, we ranked each holding's days from worst to best and counted how often two holdings had a worst-5% day on the same day.",
+      tech: `Pearson correlation on calm days (past-21-day portfolio volatility ≤ median, ${dep.calm_days} days) and turbulent days (≥ 80th percentile, ${dep.stress_days} days); empirical lower-tail dependence C_n(q,q)/q at q = 5% (${num(lam, 2)}) and 10% (${num(dep.avg.lambda_10, 2)}); Kendall τ ${num(dep.avg.tau, 2)}; |w_i w_j|-weighted.` });
   }
 
   //Phase 31: drag the mix and watch the bad day move, computed on this device

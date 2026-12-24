@@ -103,6 +103,13 @@ sectors against SPY) with `factor_split = sequential`. The result carries `risk.
 of the portfolio's variance, the share specific to the holdings, R², and every holding's betas. The story's "Mostly …"
 card draws them.
 
+**Falling together (Phase 35)**
+
+For two or more holdings the run config adds `dependence = on`; the result carries `risk.dependence`: for each pair,
+the correlation on calm and on turbulent days (days split by the portfolio's volatility over the 21 days before),
+Kendall's tau and how often both have one of their worst 5% or 10% days on the same day, plus the weighted averages.
+The story's "together" card draws them as a network whose links tighten from calm to rough days.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

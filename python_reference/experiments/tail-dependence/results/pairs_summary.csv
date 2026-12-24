@@ -1,0 +1,2 @@
+pairs,mean_corr_all,mean_corr_calm,mean_corr_turbulent,pairs_turbulent_above_calm,mean_lambda05_empirical,mean_lambda05_gaussian,mean_lambda05_t,pairs_empirical_above_gaussian,median_nu
+276,0.355,0.236,0.464,275,0.289,0.175,0.260,276,4.0

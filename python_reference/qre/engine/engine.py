@@ -17,6 +17,7 @@ from qre.engine.config import RunConfig
 from qre.models import hmm
 from qre.risk import adaptive
 from qre.risk import backtest as bt
+from qre.risk import dependence
 from qre.risk import factors as factor_model
 from qre.risk import scoring
 
@@ -65,6 +66,7 @@ class EngineResult:
     regime_path: object = None
     factors: object = None          # Phase 34: risk.factors.FactorFit (config 'factors')
     factor_days: list = field(default_factory=list)
+    dependence: object = None       # Phase 35: risk.dependence.Dependence (config 'dependence')
 
 
 def is_clean(q):
@@ -157,6 +159,8 @@ def run_engine(cfg, workers=1):
         A = np.array([prices[t] / prices[t - 1] - 1.0 for t in rr])
         r.factors = factor_model.fit(y, ft.prices[rf], ft.tickers, A, sequential=cfg.factor_sequential)
         r.factor_days = [r.dates[t] for t in rr]
+    if cfg.dependence and prices.shape[1] > 1:
+        r.dependence = dependence.analyze(prices[1:] / prices[:-1] - 1.0, weights, r.tickers)
     if cfg.regimes:
         port = np.array([-bt.realized_loss(prices, weights, t) for t in range(1, prices.shape[0])])
         r.regime = hmm.choose(port) if cfg.regimes < 0 else hmm.fit(port, cfg.regimes)

@@ -1,0 +1,4 @@
+method,days,breaches,expected,ratio
+historical,19820,258,198.2,1.30
+gaussian,19820,276,198.2,1.39
+t,19820,264,198.2,1.33
