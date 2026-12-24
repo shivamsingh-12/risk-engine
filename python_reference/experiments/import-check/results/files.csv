@@ -1,0 +1,8 @@
+layout,files,files_fully_right,holdings,symbols_found,shares_right,values_right,false_finds,junk_lines,junk_set_aside,ms_per_file
+Fidelity,30,30,419,419,419,419,0,90,90,0.91
+Schwab,30,30,446,446,446,446,0,60,60,0.50
+Vanguard,30,30,435,435,435,435,0,30,30,0.33
+E*TRADE,30,30,421,421,421,421,0,60,60,0.18
+Robinhood activity,30,30,216,216,216,216,0,0,0,0.26
+Semicolon file,30,30,364,364,364,364,0,0,0,0.09
+Pasted web table,30,30,439,439,439,439,0,0,0,0.12

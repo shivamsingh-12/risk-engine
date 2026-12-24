@@ -1,0 +1,6 @@
+look,screenshots,holdings,symbols_found,shares_right,values_right,false_finds,fully_right,note
+"phone light",4,40,11,11,9,5,0,"Tesseract's own reading order; desktop-table rows read as file tables"
+"phone dark",4,40,25,25,25,2,0,
+"desktop table",4,40,33,0,28,1,0,
+"desktop table, small type",4,40,30,0,26,5,0,
+"phone, low-resolution JPEG",4,40,10,8,8,3,0,

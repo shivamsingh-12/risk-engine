@@ -1,0 +1,14 @@
+Account Number,Account Name,Investment Type,Symbol,Description,Quantity,Last Price,Last Price Change,Current Value,Today's Gain/Loss Dollar,Today's Gain/Loss Percent,Total Gain/Loss Dollar,Total Gain/Loss Percent,Percent Of Account,Cost Basis Total,Average Cost Basis,Type
+Z12345678,Individual,Cash,SPAXX**,HELD IN MONEY MARKET,,,,$2,310.55,,,,,4.12%,,,Cash
+Z12345678,Individual,Stocks,AAPL,APPLE INC,40,$254.10,+$1.22,"$10,164.00",+$48.80,+0.48%,"+$3,120.00",+44.29%,18.11%,"$7,044.00",$176.10,Cash
+Z12345678,Individual,ETFs,VTI,VANGUARD INDEX FDS VANGUARD TOTAL STK MKT ETF,55.5,$312.44,-$0.80,"$17,340.42",-$44.40,-0.26%,"+$4,001.10",+29.99%,30.90%,"$13,339.32",$240.35,Cash
+Z12345678,Individual,Options, -AAPL270115C300,CALL (AAPL) APPLE INC JAN 15 27 $300 (100 SHS),1,$12.30,+$0.40,"$1,230.00",+$40.00,+3.36%,+$230.00,+23.00%,2.19%,"$1,000.00",$1000.00,Margin
+Z12345678,Individual,,Pending Activity,,,,,$-150.00,,,,,,,,
+X98765432,ROTH IRA,Stocks,AAPL,APPLE INC,10,$254.10,+$1.22,"$2,541.00",+$12.20,+0.48%,+$800.00,+45.95%,9.80%,"$1,741.00",$174.10,Cash
+X98765432,ROTH IRA,Stocks,BRK.B,BERKSHIRE HATHAWAY INC CLASS B,12,$501.20,+$2.10,"$6,014.40",+$25.20,+0.42%,"+$1,200.00",+24.93%,23.20%,"$4,814.40",$401.20,Cash
+X98765432,ROTH IRA,Mutual Funds,FXAIX,FIDELITY 500 INDEX FUND,80.123,$225.10,-$0.15,"$18,035.69",-$12.02,-0.07%,"+$5,000.00",+38.36%,69.58%,"$13,035.69",$162.69,Cash
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution. The spreadsheet is provided for informational purposes only, and is not intended to provide advice."
+
+"Brokerage services are provided by Fidelity Brokerage Services LLC (FBS), 900 Salem Street, Smithfield, RI 02917."
+"Date downloaded Dec-22-2026 5:01 p.m ET"

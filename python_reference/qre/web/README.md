@@ -58,6 +58,26 @@ every card with how it was worked out; Everything: the technical line on each ca
 usual amount and caution, light or dark, and motion; they and the last portfolio are kept in this browser only, and
 "Forget" clears them. On the demo, a request answered from stored results does not count against the rate limit.
 
+**Bringing holdings in (Phase 30)**
+
+"Use my own holdings" offers three ways in besides typing: a broker's export file (Fidelity, Schwab, Vanguard, E*TRADE,
+Robinhood's account activity report, or any CSV with a symbol column and a shares or value column), a table copied from
+a broker's website, or a screenshot of the holdings screen. Everything is read in the browser (`static/imports.js`;
+screenshots with Tesseract.js); only ticker symbols are sent, to `/api/quotes`, for the latest closes that turn share
+counts into values. A review table lists what was found, with tick boxes, and what was set aside and why (cash, money-
+market funds, options, totals, a symbol that could not be read). The screenshot reader (~15 MB) is not in git:
+`python tools/fetch_ocr.py` downloads the pinned packages and checks their sha512 hashes (the Docker build runs it);
+without it the screenshot button is hidden. The reader's tests: `node --test python_reference/tests/js/imports.test.cjs`.
+
+**Drag to see (Phase 31)**
+
+The story's "Try a different mix" card has a slider per holding (long-only portfolios); the others make room as one
+moves, and the bad day and each holding's share of the bad days are recomputed on the visitor's device as they drag.
+The page fetches the daily returns once (`POST /api/scenarios`: float32, row-major, base64) and runs the scenario
+kernel (`cpp/include/qre/kernel/scenario.hpp`) compiled to WebAssembly (`static/engine/qre.wasm`, rebuilt by
+`cpp/wasm/build.sh`; needs clang and wasm-ld) through `static/engine.js`, which also holds a JavaScript copy as a
+fallback. "Retell the story with this mix" runs the full analysis on the new weights.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

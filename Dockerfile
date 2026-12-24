@@ -36,6 +36,9 @@ COPY deploy/requirements.txt deploy/requirements.txt
 RUN pip install --no-cache-dir -r deploy/requirements.txt
 COPY data/market_data/long_history_close.csv data/market_data/
 COPY python_reference/qre python_reference/qre
+# The screenshot reader (Phase 30): pinned npm packages, checked against their sha512 hashes; ~15 MB, kept out of git.
+COPY tools/fetch_ocr.py tools/
+RUN python tools/fetch_ocr.py
 COPY --from=build /src/build/apps/qre_run /src/build/apps/qre_stream bin/
 # Byte-compile once here (the running user cannot write to /app), and compute the examples' results.
 # chmod: a checkout may have owner-only files, and the server runs as another user.

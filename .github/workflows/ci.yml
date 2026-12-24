@@ -62,6 +62,10 @@ jobs:
         working-directory: python_reference
         run: python -m pytest -q
 
+      #Phase 30: the broker-file and pasted-table reader runs in the browser; Node runs its tests (no packages needed)
+      - name: Import reader tests
+        run: node --test python_reference/tests/js/imports.test.cjs
+
       #Phase 14: run the production engine in both languages on the real data and fail if they disagree
       - name: End-to-end run, C++ vs Python
         run: |

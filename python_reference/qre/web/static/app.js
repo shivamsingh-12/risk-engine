@@ -1263,6 +1263,183 @@ function Preview({ sample }) {
   </div>`;
 }
 
+// ------------------------------------------------------------------ Phase 30: bring holdings in from a broker
+// A broker's export file, a table copied from its website, or a screenshot. All of it is read here in the browser
+// (imports.js; screenshots by Tesseract.js); only the ticker symbols are sent, to look up their latest prices.
+const BROKER_HELP = [
+  ["Fidelity", "Positions page, then the download icon (CSV)."],
+  ["Charles Schwab", "Positions, then Export (CSV)."],
+  ["Vanguard", "Balances & holdings, then download (CSV)."],
+  ["E*TRADE", "Portfolios, then Download (CSV)."],
+  ["Robinhood", "Account → Reports and statements → Account activity report, starting from when you opened the account (CSV). There is no holdings download, so holdings are added up from your buys and sells."],
+  ["Any other", "A CSV or spreadsheet saved as CSV with a symbol column and a shares or value column, or a screenshot of your holdings."],
+];
+
+async function priceUp(positions, source, demoTickers) {
+  //only the symbols leave the device, to fetch their latest closes
+  const syms = positions.map((p) => p.symbol);
+  let prices = {}, missing = [];
+  if (syms.length) {
+    try {
+      const r = await fetch("/api/quotes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tickers: syms.slice(0, 100), source }) });
+      const b = await readJson(r, "could not look up prices");
+      prices = b.prices || {};
+      missing = b.missing || [];
+    } catch (e) { missing = syms; }
+  }
+  const known = demoTickers ? new Set(demoTickers) : null;
+  return positions.map((p) => {
+    const q = prices[p.symbol];
+    const out = { ...p, latest: q ? q.price : null, asOf: q ? q.date : null };
+    if (out.value == null && out.quantity != null && q) { out.value = out.quantity * q.price; out.priced = true; }
+    if (known && !known.has(p.symbol)) out.problem = "not in this demo's prices";
+    else if (!q && out.value == null) out.problem = "no price found";
+    else if (!q) out.problem = missing.includes(p.symbol) ? "no prices to analyze" : null;
+    out.use = !out.problem && out.value != null && out.value > 0;
+    return out;
+  });
+}
+
+let ocrWorker = null;
+async function readScreenshot(file, onProgress) {
+  if (!window.Tesseract) {
+    await new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = "vendor/ocr/tesseract.min.js";
+      s.onload = ok;
+      s.onerror = () => fail(new Error("the screenshot reader is not installed on this server"));
+      document.head.appendChild(s);
+    });
+  }
+  if (!ocrWorker) {
+    ocrWorker = await window.Tesseract.createWorker("eng", 1, {
+      workerPath: "vendor/ocr/worker.min.js", corePath: "vendor/ocr/", langPath: "vendor/ocr/lang",
+      workerBlobURL: false, gzip: true, logger: (m) => onProgress && m.status === "recognizing text" && onProgress(m.progress),
+    });
+  }
+  const { data } = await ocrWorker.recognize(await prepareShot(file), {}, { blocks: true, text: true });
+  return wordsToRows(data.blocks) || data.text;
+}
+
+//Experiment 35: Tesseract's own reading order broke on tall phone screenshots (symbols lost, lines merged). It reads
+//best on a large, grey, dark-on-light image in "sparse text" mode; the rows are then rebuilt from the words' positions.
+async function prepareShot(file) {
+  if (!window.createImageBitmap || !window.OffscreenCanvas) return file;
+  const bmp = await createImageBitmap(file);
+  const k = Math.max(1, Math.min(3, 1600 / bmp.width));           // small screenshots are enlarged, up to 3x
+  const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k)), g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) { const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; px[i] = px[i + 1] = px[i + 2] = y; sum += y; }
+  if (sum / (px.length / 4) < 128) for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = 255 - px[i];   // dark mode
+  g.putImageData(d, 0, 0);
+  //sparse text: find every word, wherever it is; a fixed resolution stops the reader logging its own estimate
+  await ocrWorker.setParameters({ tessedit_pageseg_mode: "11", user_defined_dpi: "300" });
+  return c.convertToBlob({ type: "image/png" });
+}
+
+//words -> lines by their vertical centres, left to right; a wide gap becomes a tab so a table reads as columns
+function wordsToRows(blocks) {
+  const words = [];
+  for (const b of blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || [])
+    if (w.text.trim()) words.push({ t: w.text.trim(), x0: w.bbox.x0, x1: w.bbox.x1, y: (w.bbox.y0 + w.bbox.y1) / 2, h: w.bbox.y1 - w.bbox.y0 });
+  if (!words.length) return "";
+  const hs = words.map((w) => w.h).sort((a, b) => a - b), h = hs[hs.length >> 1];
+  words.sort((a, b) => a.y - b.y);
+  const rows = [];
+  for (const w of words) {
+    const r = rows[rows.length - 1];
+    if (r && Math.abs(w.y - r.y) < 0.5 * h) { r.w.push(w); r.y = (r.y * (r.w.length - 1) + w.y) / r.w.length; } else rows.push({ y: w.y, w: [w] });
+  }
+  return rows.map((r) => r.w.sort((a, b) => a.x0 - b.x0).map((w, i, a) => (i ? (w.x0 - a[i - 1].x1 > 2.2 * h ? "\t" : " ") : "") + w.t).join("")).join("\n");
+}
+
+function ImportBox({ status, limit, onUse }) {
+  const demo = status && status.demo;
+  const source = demo ? "stored" : "yahoo";
+  const demoTickers = demo && status.tickers ? status.tickers.map((t) => t.symbol) : null;
+  const [mode, setMode] = useState(null);          // "paste" opens the text box
+  const [paste, setPaste] = useState("");
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const [res, setRes] = useState(null);           // { broker, rows, skipped, notes, from }
+  const [help, setHelp] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const fileRef = useRef(null), shotRef = useRef(null);
+
+  const finish = async (parsed, from) => {
+    if (!parsed.positions.length) { setErr(parsed.notes[0] || "No holdings found there."); setRes(null); return; }
+    setBusy("Looking up the latest prices…");
+    const rows = await priceUp(parsed.positions, source, demoTickers);
+    setRes({ broker: parsed.broker, rows, skipped: parsed.skipped, notes: parsed.notes, from });
+    setBusy(null);
+  };
+  const readFile = async (file) => {
+    setErr(null); setRes(null);
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { setErr("That file is over 5 MB; a holdings export is usually far smaller."); return; }
+    try {
+      if (/^image\//.test(file.type)) {
+        setBusy("Reading the screenshot… 0%");
+        const text = await readScreenshot(file, (p) => setBusy(`Reading the screenshot… ${Math.round(100 * p)}%`));
+        await finish(QreImport.parseText(text, null, { ocr: true }), "screenshot");   // no filter by known tickers: it would hide real holdings
+      } else if (/\.(xlsx?|pdf|ofx|qfx)$/i.test(file.name)) {
+        setErr("Save it as CSV first (in Excel: File → Save As → CSV). PDF statements are not read yet.");
+      } else {
+        setBusy("Reading the file…");
+        await finish(QreImport.parseFile(await file.text(), file.name), file.name);
+      }
+    } catch (e) { setErr(e.message || String(e)); setBusy(null); }
+  };
+  const readPaste = async () => { setErr(null); setRes(null); setBusy("Reading…"); try { await finish(QreImport.parseText(paste, null), "pasted text"); } catch (e) { setErr(e.message); setBusy(null); } };
+
+  const usable = res ? res.rows.filter((r) => r.use) : [];
+  const total = usable.reduce((a, r) => a + r.value, 0);
+  const sorted = [...usable].sort((a, b) => b.value - a.value);
+  const kept = sorted.slice(0, limit);
+  const keptShare = total > 0 ? kept.reduce((a, r) => a + r.value, 0) / total : 1;
+  const toggle = (i) => setRes({ ...res, rows: res.rows.map((r, j) => (j === i ? { ...r, use: !r.use } : r)) });
+
+  return html`<div class="importbox">
+    <div class="importhead"><b>Bring them in from your broker</b><span class="caption">Read on your device. Nothing is uploaded; only ticker symbols are sent, to look up prices.</span></div>
+    <div class=${"drop" + (drag ? " over" : "")} onDragOver=${(e) => { e.preventDefault(); setDrag(true); }} onDragLeave=${() => setDrag(false)}
+      onDrop=${(e) => { e.preventDefault(); setDrag(false); readFile(e.dataTransfer.files[0]); }}>
+      <button type="button" class="secondary" onClick=${() => fileRef.current.click()}>Choose an export file</button>
+      ${status && status.ocr ? html`<button type="button" class="secondary" onClick=${() => shotRef.current.click()}>Choose a screenshot</button>` : null}
+      <button type="button" class="secondary" aria-expanded=${mode === "paste"} onClick=${() => setMode(mode === "paste" ? null : "paste")}>Paste a table</button>
+      <span class="caption">or drop a file here</span>
+      <input ref=${fileRef} type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden onChange=${(e) => { readFile(e.target.files[0]); e.target.value = ""; }} />
+      <input ref=${shotRef} type="file" accept="image/*" hidden onChange=${(e) => { readFile(e.target.files[0]); e.target.value = ""; }} />
+    </div>
+    ${mode === "paste" ? html`<div class="pastebox">
+      <label for="imp-paste">Copy your holdings table from your broker's website and paste it here</label>
+      <textarea id="imp-paste" rows="5" value=${paste} onInput=${(e) => setPaste(e.target.value)} placeholder="Symbol   Shares   Market value"></textarea>
+      <button type="button" class="secondary small" disabled=${!paste.trim()} onClick=${readPaste}>Read it</button></div>` : null}
+    <button type="button" class="link" aria-expanded=${help} onClick=${() => setHelp(!help)}>Where do I find this file?</button>
+    ${help ? html`<dl class="brokerhelp">${BROKER_HELP.map(([b, t]) => html`<${React.Fragment} key=${b}><dt>${b}</dt><dd>${t}</dd><//>`)}</dl>` : null}
+    ${busy ? html`<p class="caption" role="status"><span class="spinner"></span> ${busy}</p>` : null}
+    ${err ? html`<div class="error" role="alert">${err}</div>` : null}
+    ${res ? html`<div class="review" role="region" aria-label="Holdings found">
+      <p class="caption"><b>${res.rows.length} holding${res.rows.length === 1 ? "" : "s"} found</b>${res.broker ? ` in a ${res.broker} file` : ` in ${res.from}`}. Untick any you don't want.</p>
+      <div class="scroll" tabIndex="0"><table><thead><tr><th></th><th>Symbol</th><th>Shares</th><th>Value</th><th></th></tr></thead>
+        <tbody>${res.rows.map((r, i) => html`<tr key=${r.symbol} class=${r.use ? "" : "off"}>
+          <td><input type="checkbox" aria-label=${"use " + r.symbol} checked=${r.use} disabled=${!!r.problem || r.value == null} onChange=${() => toggle(i)} /></td>
+          <td><b>${r.symbol}</b>${r.name ? html`<span class="caption"> ${r.name.slice(0, 32)}</span>` : null}</td>
+          <td>${r.quantity == null ? "–" : r.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+          <td>${r.value == null ? "–" : money(r.value)}</td>
+          <td class="caption">${r.problem || (r.priced ? `shares × ${money(r.latest)}, close of ${r.asOf}` : "")}</td></tr>`)}</tbody></table></div>
+      ${res.skipped.length ? html`<details class="setaside"><summary>${res.skipped.length} line${res.skipped.length === 1 ? "" : "s"} set aside</summary>
+        <ul>${res.skipped.map((s, i) => html`<li key=${i}><b>${s.symbol}</b>: ${s.reason}</li>`)}</ul></details>` : null}
+      ${res.notes.map((n, i) => html`<p class="caption" key=${i}>${n}</p>`)}
+      ${usable.length > limit ? html`<p class="caption">The analysis takes up to ${limit} holdings: your ${limit} largest, ${pct(keptShare, 0)} of the money, will be used.</p>` : null}
+      <button type="button" class="run" disabled=${!usable.length} onClick=${() => onUse(kept.map((r) => ({ ticker: r.symbol, weight: +r.value.toFixed(2) })), Math.round(kept.reduce((a, r) => a + r.value, 0)))}>
+        Use ${Math.min(usable.length, limit)} holding${usable.length === 1 ? "" : "s"}, ${money(kept.reduce((a, r) => a + r.value, 0))} in all</button>
+    </div>` : null}
+  </div>`;
+}
+
 // ------------------------------------------------------------------ Phase 28: the guided flow
 // Opening the site asks for a portfolio (a preset or your own), then two settings, then tells the results as a story,
 // one idea per card, before the full dashboard. Each card has one number, one picture and a plain paragraph; its terms
@@ -1372,6 +1549,7 @@ function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios,
     return k === "ticker" && v && i === rs.length - 1 && rs.length < 20 ? [...next, { ticker: "", weight: "" }] : next;
   });
   const filled = rows.filter((r) => r.ticker.trim());
+  const [imported, setImported] = useState(null);       //the total of the holdings just brought in
   const go = (e) => {
     e.preventDefault();
     if (!filled.length || !(Number(plan.value) > 0)) return;
@@ -1424,7 +1602,10 @@ function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios,
         <div class="presets">${savedPortfolios.map((p) => html`<button type="button" key=${p.id} class="preset" onClick=${() => onPick({ name: p.name, source: demo ? "stored" : p.source, holdings: p.holdings, value: p.value })}>
           <b>${p.name}</b><span class="chips">${p.holdings.slice(0, 7).map((h) => html`<i key=${h.ticker}>${h.ticker}</i>`)}</span></button>`)}</div>` : null}
       <button type="button" class="secondary big" onClick=${() => setOwn(true)}>Enter my own holdings →</button>`
-    : html`<form class="own" onSubmit=${go} onKeyDown=${onKey}>
+    : html`<${ImportBox} status=${status} limit=${demo ? demo.max_holdings : 25}
+        onUse=${(hs, total) => { setRows([...hs.map((h) => ({ ticker: h.ticker, weight: String(h.weight) })), { ticker: "", weight: "" }]); if (total > 0) setPlan({ ...plan, value: total }); setImported(total); }} />
+      <p class="or"><span>or type them in</span></p>
+      <form class="own" onSubmit=${go} onKeyDown=${onKey}>
       <div class="ownrows">
         <span class="hdr">Ticker or company</span><span class="hdr">How much (any units: $, shares of 100…)</span><span></span>
         ${rows.map((r, i) => html`<${React.Fragment} key=${i}>
@@ -1434,6 +1615,7 @@ function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios,
       </div>
       <button type="button" class="link" onClick=${() => setRows([...rows, { ticker: "", weight: "" }])}>+ Add a holding</button>
       <p class="caption">${demo ? `This demo has daily prices for about ${options.length} large US stocks and funds; type a name to find one.` : "Any ticker Yahoo Finance knows. Leave amounts empty to split equally; a negative amount is a short position."}</p>
+      ${imported ? html`<p class="caption imported">The amounts come from your broker, and "How much is invested" is set to their total, ${money(imported)}.</p>` : null}
       <${TwoQuestions} plan=${plan} setPlan=${setPlan} compact=${true} />
       <div class="flownav"><button type="button" class="secondary" onClick=${() => setOwn(false)}>← Samples</button>
         <button class="run" disabled=${!filled.length || !(Number(plan.value) > 0)}>Show me →</button></div>
@@ -1482,8 +1664,85 @@ function Settings({ pick, plan, setPlan, status, onBack, onGo }) {
   </section>`;
 }
 
+// ------------------------------------------------------------------ Phase 31: drag to see
+// The same C++ kernel the server uses, compiled to WebAssembly (engine.js, engine/qre.wasm), recomputes the bad day
+// on the visitor's device while they drag: the daily returns come once from /api/scenarios, then nothing more is
+// sent. Long-only portfolios only; each slider is that holding's share of the money and the others make room.
+let enginePromise = null;
+const loadEngine = () => (enginePromise = enginePromise || window.QreEngine.load());
+const fmtMs = (ms) => (ms < 1 ? `${Math.round(ms * 1000)} µs` : `${ms.toFixed(1)} ms`);
+
+function rebalance(shares, i, x) {
+  const n = shares.length, rest = shares.reduce((a, v, j) => (j === i ? a : a + v), 0);
+  return shares.map((v, j) => (j === i ? x : rest > 1e-9 ? v * (1 - x) / rest : (1 - x) / (n - 1)));
+}
+
+function WhatIf({ r, caution, detail, onTry }) {
+  const cfg = CAUTION[caution];
+  const value = r.input.value;
+  const tickers = r.input.tickers;
+  const start = r.input.weights;
+  const longOnly = start.every((w) => w >= 0);
+  const [shares, setShares] = useState(start);
+  const [bound, setBound] = useState(null);         // { s: engine binding, kind, rows }
+  const [err, setErr] = useState(null);
+  const [out, setOut] = useState(null);
+  useEffect(() => {
+    if (!longOnly || tickers.length < 2) return undefined;
+    let gone = false;
+    (async () => {
+      try {
+        const [eng, d] = await Promise.all([loadEngine(), api("POST", "/api/scenarios",
+          { holdings: tickers.map((t, i) => ({ ticker: t, weight: start[i] })), years: r.input.years, source: r.input.source })]);
+        if (gone) return;
+        const R = window.QreEngine.decodeReturns(d.returns, d.rows, d.cols);
+        setBound({ s: eng.bind(R, d.rows, d.cols), rows: d.rows, dates: d.dates });
+      } catch (e) { if (!gone) setErr(e.message || String(e)); }
+    })();
+    return () => { gone = true; };
+  }, [tickers.join(), r.input.years, r.input.source]);
+  useEffect(() => {
+    if (!bound) return;
+    const t0 = performance.now();
+    const x = bound.s.risk(Float64Array.from(shares), cfg.c, 1);
+    setOut({ ...x, ms: performance.now() - t0 });
+  }, [bound, shares.join(), caution]);
+  const base = useMemo(() => (bound ? bound.s.risk(Float64Array.from(start), cfg.c, 1) : null), [bound, caution]);
+  if (!longOnly) return html`<p class="caption">The sliders work for portfolios without short positions.</p>`;
+  if (err) return html`<p class="caption">The sliders could not start: ${err}</p>`;
+  if (!bound || !out) return html`<p class="caption" role="status"><span class="spinner"></span> Getting the past days ready…</p>`;
+  const head = (x) => (cfg.es ? x.es : x.var) * value;
+  const now = head(out), was = head(base);
+  const moved = shares.some((v, i) => Math.abs(v - start[i]) > 0.0005);
+  const esShare = (i) => (out.es > 0 ? out.contrib[i] / out.es : 0);
+  const max = Math.max(...shares, ...tickers.map((_, i) => esShare(i)), 0.01);
+  return html`<div class="whatif">
+    <div class="wi-number" aria-live="polite">
+      <span class=${"wi-big " + (now > was * 1.005 ? "neg" : now < was * 0.995 ? "pos" : "")}>${money(now)}</span>
+      <span class="caption">${moved ? html`${now >= was ? "▲" : "▼"} ${money(Math.abs(now - was))} from ${money(was)} with today's mix` : "today's mix: drag a slider"}</span>
+    </div>
+    <div class="wi-rows">${tickers.map((t, i) => html`<div class="wi-row" key=${t}>
+      <label for=${"wi-" + i}><b>${t}</b></label>
+      <input id=${"wi-" + i} type="range" min="0" max="100" step="1" value=${Math.round(shares[i] * 100)}
+        aria-valuetext=${`${pct(shares[i], 0)} of the money, ${pct(esShare(i), 0)} of the bad days`}
+        onInput=${(e) => setShares(rebalance(shares, i, Number(e.target.value) / 100))} />
+      <span class="wi-pct">${pct(shares[i], 0)}</span>
+      <div class="wi-bar" aria-hidden="true">
+        <i style=${{ width: (100 * shares[i] / max) + "%" }}></i>
+        <i class="bad" style=${{ width: (100 * Math.max(0, esShare(i)) / max) + "%" }}></i></div>
+      <span class="wi-pct caption">${pct(Math.abs(esShare(i)) < 0.005 ? 0 : esShare(i), 0)}</span>
+    </div>`)}</div>
+    <p class="caption wi-legend"><span class="wi-key"></span> share of the money · <span class="wi-key bad"></span> share of the losses on the bad days</p>
+    <div class="flownav wi-actions">
+      <button type="button" class="secondary small" disabled=${!moved} onClick=${() => setShares(start)}>Back to today's mix</button>
+      ${onTry ? html`<button type="button" class="run small" disabled=${!moved} onClick=${() => onTry({ tickers, weights: shares })}>Retell the story with this mix</button>` : null}
+    </div>
+    ${detail === "all" ? html`<p class="tech">Recomputed in ${fmtMs(out.ms)} on this device (${bound.s.kind === "webassembly" ? "C++ compiled to WebAssembly" : "JavaScript fallback"}), historical simulation over ${bound.rows.toLocaleString()} days; ${level(cfg.c)}% ${cfg.es ? "ES" : "VaR"} ${pct(cfg.es ? out.es : out.var, 2)}, ES split by Euler allocation.</p>` : null}
+  </div>`;
+}
+
 // ---- step 3: the story
-function buildCards({ r, stress, opt, caution, detail = "more" }) {
+function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
   const cfg = CAUTION[caution];
   const c = cfg.c;
@@ -1571,6 +1830,15 @@ function buildCards({ r, stress, opt, caution, detail = "more" }) {
       tech: `Euler risk contributions to portfolio volatility (w_i · (Σw)_i / w'Σw); top: ${top.ticker} ${pct(top.risk_contribution, 1)} of risk on ${pct(top.weight, 1)} of value.` });
   }
 
+  //Phase 31: drag the mix and watch the bad day move, computed on this device
+  if (assets.length > 1 && r.input.weights.every((w) => w >= 0)) {
+    cards.push({ key: "try", title: "Try a different mix", number: null,
+      text: html`Drag a slider to put more or less money into a holding; the others make room. The bad day is worked out again from the same ${nDays.toLocaleString()} past days as you drag, so you can see which holdings drive it.`,
+      picture: html`<${WhatIf} r=${r} caution=${caution} detail=${detail} onTry=${onTry} />`, terms: ["var", "risk_share"],
+      how: `Every time you move a slider we replay all ${nDays.toLocaleString()} past days with the new mix, sort the losses, and read off the line. It runs on your own device, so it keeps up with your finger. It uses only the past days themselves (one of the ${nModels} methods), so its number can differ a little from the combined estimate.`,
+      tech: "Historical-simulation VaR/ES and Euler ES contributions from the scenario kernel (cpp/include/qre/kernel/scenario.hpp), compiled to WebAssembly; returns from /api/scenarios." });
+  }
+
   if (opt && opt.suggested && opt.current && opt.suggested.vol < opt.current.vol * 0.97) {
     const cut = 1 - opt.suggested.vol / opt.current.vol;
     cards.push({ key: "calmer", title: "A calmer mix of the same holdings", number: cut, numberClass: "pos", numberFormat: (x) => "−" + pct(x, 0) + " swings",
@@ -1582,7 +1850,7 @@ function buildCards({ r, stress, opt, caution, detail = "more" }) {
       tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
   //"Just the gist": the four cards that matter most
-  return detail === "gist" ? cards.filter((k) => ["bad", "crisis", "where", "calmer"].includes(k.key)) : cards;
+  return detail === "gist" ? cards.filter((k) => ["bad", "crisis", "where", "try", "calmer"].includes(k.key)) : cards;
 }
 
 function StoryCard({ card, detail }) {
@@ -1602,7 +1870,8 @@ function StoryCard({ card, detail }) {
 function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(plan);
-  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail }) : []), [r, extras, detail]);
+  const onTry = (a) => onApply({ ...a, label: "your mix" });
+  const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail, onTry }) : []), [r, extras, detail]);
   const [i, setI] = useState(0);
   useEffect(() => { setI((k) => Math.min(k, cards.length)); }, [cards.length]);
   const total = cards.length + 1;                   // the last card is the ending
@@ -1822,7 +2091,7 @@ function App() {
     ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail}
         onDone=${() => { go("dashboard"); setTab("overview"); }} onRestart=${() => go("welcome")}
         onChangePlan=${(d) => { const np = { ...plan, value: Number(d.value), caution: d.caution }; setPlan(np); tell(pick, np); }}
-        onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \(calmer mix\))?$/, " (calmer mix)"),
+        onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \((calmer|your) mix\))?$/, ` (${a.label || "calmer mix"})`),
           holdings: a.tickers.map((t, i) => ({ ticker: t, weight: Math.round(10000 * a.weights[i]) / 100 })) }; setPick(p); tell(p); }} /></main>` : null}
     ${stage !== "dashboard" ? null : html`<div class="layout">
       <${PortfolioForm} status=${status} examples=${examples} onRun=${run} busy=${busy} live=${live} setLive=${setLive} apply=${apply}
