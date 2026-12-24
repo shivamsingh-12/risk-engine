@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <Eigen/Dense>
+#include "qre/models/hmm.hpp"
 #include "qre/core/exceptions.hpp"
 #include "qre/core/types.hpp"
 #include "qre/data/csv_loader.hpp"
@@ -51,6 +52,10 @@ namespace qre::engine{
         uint64_t data_hash = 0;
         std::size_t data_bytes = 0;
         std::vector<ConfidenceResult> results;
+        //Phase 32: regimes of the portfolio's own daily returns over the whole history (config 'regimes')
+        bool has_regime = false;
+        models::hmm::Fit regime;
+        std::vector<int> regime_path;               //most likely regime per return day (Viterbi)
     };
 
     //64-bit FNV-1a of a byte string: a cheap fingerprint so a report can be tied to the exact input file
@@ -157,6 +162,13 @@ namespace qre::engine{
                 cr.next_combined.es += cr.next_weights(static_cast<Eigen::Index>(k)) * cr.next_day[k].es;
             }
             r.results.push_back(std::move(cr));
+        }
+        if(cfg.regimes != 0){
+            std::vector<double> port(static_cast<std::size_t>(T - 1));
+            for(Eigen::Index t = 1; t < T; ++t) port[static_cast<std::size_t>(t - 1)] = -risk::realized_loss(r.prices, r.weights, t);
+            r.regime = cfg.regimes < 0 ? models::hmm::choose(port) : models::hmm::fit(port, static_cast<int>(cfg.regimes));
+            r.regime_path = models::hmm::viterbi(port, r.regime);
+            r.has_regime = true;
         }
         const auto t3 = clock::now();
         if(times){

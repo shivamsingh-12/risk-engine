@@ -17,7 +17,7 @@ const money = (x) => (x == null || !isFinite(x) ? "–" : x.toLocaleString(undef
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const level = (c) => (100 * c).toFixed(1).replace(".0", "");
 const oneIn = (c) => Math.round(1 / (1 - c));
-const MODEL_LABEL = { historical: "Historical", parametric: "Parametric (normal)", ewma: "EWMA", fhs: "Filtered historical",
+const MODEL_LABEL = { hmm: "Regimes (hidden Markov)", historical: "Historical", parametric: "Parametric (normal)", ewma: "EWMA", fhs: "Filtered historical",
   garch: "GARCH", fhs_garch: "FHS-GARCH", garch_t: "GARCH-t", garch_evt: "Conditional EVT", combined: "Combined" };
 const MODEL_TERM = { historical: "historical", parametric: "parametric", ewma: "ewma", fhs: "fhs", garch: "garch",
   fhs_garch: "fhs_garch", garch_t: "garch_t", garch_evt: "evt", combined: "combined" };
@@ -36,6 +36,7 @@ const GLOSSARY = {
   drawdown: ["Maximum drawdown", "The biggest fall from a high point to a later low during the period, before the value recovered."],
   diversification: ["Diversification ratio", "How much mixing holdings lowers risk: the holdings' volatilities added up, divided by the portfolio's actual volatility. 1.0× means no benefit (everything moves together); 2.0× means the mix swings half as much as its parts."],
   correlation: ["Correlation", "How closely two holdings move together: −1 opposite, 0 unrelated, +1 in lockstep. Low or negative correlations are what make diversification work."],
+  regime: ["Regime (market weather)", "A stretch of days with its own typical size of swings: calm, unsettled or stormy. Markets switch between them now and then; a regime model finds them from the daily ups and downs alone, and gives the chance of each one tomorrow."],
   risk_share: ["Share of risk", "How much of the portfolio's day-to-day swings comes from each holding. A holding can be 17% of the money but 30% of the risk if it is volatile or moves with the others."],
   component: ["Component VaR and ES", "The portfolio's VaR (or ES) split into each holding's part, in dollars. The parts add up to the total; a negative part means that holding offsets the others."],
   backtest: ["Backtest", "Checking forecasts against what actually happened: each day's forecast, made the day before, is compared with that day's real result."],
@@ -1741,6 +1742,65 @@ function WhatIf({ r, caution, detail, onTry }) {
   </div>`;
 }
 
+// ------------------------------------------------------------------ Phase 32: portfolio weather
+// The engine's regime report (a hidden Markov model of the portfolio's daily returns, C++ and Python agree) as a
+// forecast: today's regime, the next five days, how long each regime lasts and what a bad day looks like in each.
+const WEATHER = { Calm: { label: "Calm", icon: "sun" }, Unsettled: { label: "Unsettled", icon: "cloud" },
+  Stormy: { label: "Stormy", icon: "storm" }, Normal: { label: "Normal", icon: "cloud" } };
+function WeatherIcon({ kind, size = 64, still = false }) {
+  const anim = still || reduceMotion() ? "" : " moving";
+  return html`<svg class=${"wx wx-" + kind + anim} width=${size} height=${size} viewBox="0 0 64 64" aria-hidden="true">
+    ${kind === "sun" ? html`<g class="rays">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => html`<line key=${a} x1="32" y1="6" x2="32" y2="13" transform=${`rotate(${a} 32 32)`} />`)}</g><circle cx="32" cy="32" r="12" class="disc" />` : null}
+    ${kind !== "sun" ? html`<path class="cloudshape" d="M18 44 h28 a9 9 0 0 0 0-18 a13 13 0 0 0-25-3 a9 9 0 0 0-3 21z" />` : null}
+    ${kind === "storm" ? html`<g class="rain">${[22, 32, 42].map((x, i) => html`<line key=${x} x1=${x} y1="48" x2=${x - 3} y2="56" style=${{ animationDelay: i * 0.25 + "s" }} />`)}</g><path class="bolt" d="M33 44 l-5 9 h5 l-3 8 l9-11 h-5 l3-6z" />` : null}
+  </svg>`;
+}
+const wxOf = (st) => (WEATHER[st.name] || WEATHER.Normal).icon;
+
+// tomorrow's bad day when tomorrow is a mixture of the regimes (the same bisection as the engine's model)
+function mixtureVar(states, w, c) {
+  const sf = (a) => 0.5 * erfc(a / Math.SQRT2);
+  const exceed = (v) => states.reduce((s, st, k) => s + w[k] * sf((v + st.mean) / st.vol), 0);
+  let lo = Math.min(...states.map((s) => -s.mean - 40 * s.vol)), hi = Math.max(...states.map((s) => -s.mean + 40 * s.vol));
+  for (let i = 0; i < 200; i++) { const mid = 0.5 * (lo + hi); if (exceed(mid) > 1 - c) lo = mid; else hi = mid; }
+  return 0.5 * (lo + hi);
+}
+function erfc(x) {                                  // Numerical Recipes erfcc, |error| < 1.2e-7: enough for a picture
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+    t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+
+function RegimeStrip({ reg }) {
+  const n = reg.path.dates.length;
+  const most = reg.path.probs.map((p) => p.indexOf(Math.max(...p)));
+  const runs = [];
+  for (let i = 0; i < n; i++) { if (!runs.length || runs[runs.length - 1].k !== most[i]) runs.push({ k: most[i], from: i, to: i }); else runs[runs.length - 1].to = i; }
+  const years = [];
+  for (let i = 1; i < n; i++) if (reg.path.dates[i].slice(0, 4) !== reg.path.dates[i - 1].slice(0, 4)) years.push({ i, y: reg.path.dates[i].slice(0, 4) });
+  const color = (k) => ["--wx-calm", "--wx-mid", "--wx-storm"][reg.k === 2 && k === 1 ? 2 : k];
+  return html`<div class="wxstrip" role="img" aria-label=${`Past regimes from ${reg.path.dates[0]} to ${reg.path.dates[n - 1]}: ` +
+      reg.states.map((st, k) => `${st.name} ${pct(most.filter((x) => x === k).length / n, 0)} of days`).join(", ")}>
+    <svg viewBox=${`0 0 ${n} 30`} preserveAspectRatio="none" width="100%" height="30">
+      ${runs.map((u, i) => html`<rect key=${i} x=${u.from} y="0" width=${u.to - u.from + 1} height="30" fill=${css(color(u.k))} />`)}
+    </svg>
+    <div class="wxyears">${years.map((y) => html`<span key=${y.y} style=${{ left: (100 * y.i / n) + "%" }}>${y.y}</span>`)}</div>
+    <div class="wxlegend caption">${reg.states.map((st, k) => html`<span key=${k}><i style=${{ background: css(color(k)) }}></i>${st.name}</span>`)}</div>
+  </div>`;
+}
+
+function WeatherForecast({ reg }) {
+  return html`<ol class="wxdays" aria-label="The next five trading days">${[0, 1, 2, 3, 4].map((h) => {
+    const p = reg.states.map((st) => st.ahead[h]);
+    const k = p.indexOf(Math.max(...p));
+    const storm = reg.states[reg.k - 1].ahead[h];
+    return html`<li key=${h}><span class="caption">${h === 0 ? "Tomorrow" : `Day ${h + 1}`}</span>
+      <${WeatherIcon} kind=${wxOf(reg.states[k])} size=${36} still=${true} />
+      <b>${reg.states[k].name}</b><span class="caption">${pct(storm, 0)} stormy</span></li>`;
+  })}</ol>`;
+}
+
 // ---- step 3: the story
 function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   const value = r.input.value;
@@ -1791,6 +1851,23 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
     picture: html`<${Gauge} now=${v.ewma_now} usual=${v.realized_full} />`, terms: ["volatility", "ewma"],
     how: "\"Now\" weighs recent days most: each day counts 6% less than the day after it, so the last few weeks dominate. \"Usual\" is the plain average of all the days.",
     tech: `EWMA (λ = 0.94) annualized volatility ${pct(v.ewma_now, 1)} against realized ${pct(v.realized_full, 1)} over the window; ratio ${num(ratio, 2)}.` });
+
+  //Phase 32: the portfolio's weather, from the regime model
+  const reg = r.risk.regime;
+  if (reg && reg.k >= 2) {
+    const tomorrow = reg.states.map((st) => st.ahead[0]);
+    const k = tomorrow.indexOf(Math.max(...tomorrow));
+    const st = reg.states[k], calm = reg.states[0], storm = reg.states[reg.k - 1];
+    const mixVar = mixtureVar(reg.states, tomorrow, c);
+    const stormDays = Math.round(storm.expected_days || 0);
+    cards.push({ key: "weather", title: `Portfolio weather: ${st.name.toLowerCase()}`, number: st.ahead[0], numberClass: k === reg.k - 1 ? "neg" : "",
+      numberFormat: (x) => pct(x, 0), numberNote: `chance tomorrow is ${st.name.toLowerCase()}`,
+      text: html`Markets move between moods. For this portfolio, a <b>stormy</b> spell swings about ${pct(storm.vol_annual, 0)} a year and usually lasts ${stormDays > 0 ? `about ${stormDays} trading days` : "a while"}; a <b>calm</b> one swings about ${pct(calm.vol_annual, 0)}, so a stormy day's moves are about ${num(storm.vol / calm.vol, 1)} times as big. When the forecast turns stormy, expect the bad-day figure to rise.`,
+      picture: html`<div class="wx-card"><div class="wx-now"><${WeatherIcon} kind=${wxOf(st)} size=${84} /></div>
+        <${WeatherForecast} reg=${reg} /><${RegimeStrip} reg=${reg} /></div>`, terms: ["regime", "volatility"],
+      how: `We let the computer find ${reg.k} kinds of days hidden in the last ${reg.path.dates.length.toLocaleString()} daily moves, each with its own typical size of swings, and how often one kind turns into another. Today's mix of clues gives the chances for tomorrow, and the chances fade towards the long-run average the further ahead we look.`,
+      tech: `Gaussian hidden Markov model, ${reg.k} regimes (lower BIC of 2 and 3), Baum-Welch EM in ${reg.iterations} iterations, log-likelihood ${num(reg.loglik, 1)}; filtered P(regime | data to ${reg.path.dates[reg.path.dates.length - 1]}); ${level(c)}% VaR of the next-day mixture ${pct(mixVar, 2)}.` });
+  }
 
   if (bt && fc) {
     const days = Math.round(bt.expected / (1 - c));
@@ -1850,7 +1927,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
   //"Just the gist": the four cards that matter most
-  return detail === "gist" ? cards.filter((k) => ["bad", "crisis", "where", "try", "calmer"].includes(k.key)) : cards;
+  return detail === "gist" ? cards.filter((k) => ["bad", "weather", "crisis", "where", "try", "calmer"].includes(k.key)) : cards;
 }
 
 function StoryCard({ card, detail }) {

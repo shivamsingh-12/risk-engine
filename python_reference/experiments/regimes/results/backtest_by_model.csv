@@ -1,0 +1,13 @@
+confidence,model,breaches_over_expected,mean_fz0_rank,green_lights,christoffersen_pass
+0.975,garch_t,1.31,1.0,4/5,4/5
+0.975,garch,1.37,2.4,3/5,4/5
+0.975,fhs,1.17,2.8,3/5,4/5
+0.975,ewma,1.39,4.0,2/5,3/5
+0.975,hmm,1.38,4.8,1/5,4/5
+0.975,historical,1.33,6.0,3/5,0/5
+0.99,garch_t,1.56,1.0,1/5,2/5
+0.99,fhs,1.37,2.0,5/5,2/5
+0.99,garch,2.02,3.2,1/5,2/5
+0.99,hmm,1.75,4.0,0/5,1/5
+0.99,ewma,2.12,5.0,0/5,3/5
+0.99,historical,1.56,5.8,2/5,2/5

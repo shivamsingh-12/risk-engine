@@ -89,7 +89,7 @@ namespace qre::service::openapi{
     },
     "schemas": {
       "Error": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}},
-      "Method": {"enum": ["historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt"]},
+      "Method": {"enum": ["historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt", "hmm"]},
       "Level": {"type": "number", "exclusiveMinimum": 0.5, "exclusiveMaximum": 1},
       "PortfolioRequest": {
         "type": "object",
@@ -102,7 +102,7 @@ namespace qre::service::openapi{
           "weights": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "number", "minimum": -10, "maximum": 10}},
           "window": {"type": "integer", "minimum": 2, "description": "Days of returns per forecast; default 250, or all there are"},
           "confidence": {"oneOf": [{"$ref": "#/components/schemas/Level"}, {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/components/schemas/Level"}}], "default": 0.99},
-          "methods": {"type": "array", "minItems": 1, "maxItems": 9, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Method"}, "default": ["historical", "parametric", "ewma", "fhs"]},
+          "methods": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Method"}, "default": ["historical", "parametric", "ewma", "fhs"]},
           "value": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "Portfolio value; *_value fields are losses in its units"},
           "lambda": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "default": 0.94, "description": "EWMA decay (ewma, fhs)"},
           "n_paths": {"type": "integer", "minimum": 100, "maximum": 200000, "default": 20000, "description": "Monte Carlo paths"},

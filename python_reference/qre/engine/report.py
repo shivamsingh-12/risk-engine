@@ -1,4 +1,5 @@
 """Phase 14 reference: writes the same files as cpp/include/qre/engine/report.hpp (same columns, same %.15g numbers)."""
+import math
 import os
 
 from qre.engine.config import canonical
@@ -38,6 +39,24 @@ def write_report(r, out_dir):
                 nxt.write(f"{_g(cr.confidence)},{cfg.models[j]},{_g(cr.next_var[j])},{_g(cr.next_es[j])},"
                           f"{_g(cr.next_weights[j])}\n")
             nxt.write(f"{_g(cr.confidence)},combined,{_g(cr.next_combined[0])},{_g(cr.next_combined[1])},1\n")
+    if r.regime is not None:                         # Phase 32
+        f = r.regime
+        ahead = f.next_probs(5)
+        n = f.filtered.shape[0]
+        with open(os.path.join(out_dir, "regime.csv"), "w") as rg:
+            rg.write("regime,mean,vol,vol_annual,prob_now,expected_days,p1,p2,p3,p4,p5"
+                     + "".join(f",to_{j}" for j in range(f.k)) + ",loglik,bic,iterations\n")
+            for i in range(f.k):
+                d = 1.0 - f.A[i, i]
+                rg.write(f"{i},{_g(f.mu[i])},{_g(f.sigma[i])},{_g(f.sigma[i] * math.sqrt(252.0))},{_g(f.filtered[-1, i])},"
+                         f"{_g(1.0 / d) if d > 0 else 'inf'}" + "".join(f",{_g(ahead[h, i])}" for h in range(5))
+                         + "".join(f",{_g(f.A[i, j])}" for j in range(f.k))
+                         + f",{_g(f.loglik)},{_g(f.bic(n))},{f.iterations}\n")
+        with open(os.path.join(out_dir, "regime_path.csv"), "w") as rp:
+            rp.write("date" + "".join(f",p{j}" for j in range(f.k)) + ",viterbi\n")
+            for t in range(n):
+                rp.write(r.dates[t + 1] + "".join(f",{_g(f.filtered[t, j])}" for j in range(f.k))
+                         + f",{int(r.regime_path[t])}\n")
     filled = int(sum(r.quality.internal_missing))
     with open(os.path.join(out_dir, "manifest.txt"), "w") as man:
         man.write(f"qre_version = {VERSION}\n[config]\n{canonical(cfg)}[data]\nfnv1a64 = {r.data_hash:016x}\n"

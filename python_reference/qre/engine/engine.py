@@ -14,6 +14,7 @@ import numpy as np
 
 from qre.data import hardening as hd
 from qre.engine.config import RunConfig
+from qre.models import hmm
 from qre.risk import adaptive
 from qre.risk import backtest as bt
 from qre.risk import scoring
@@ -59,6 +60,8 @@ class EngineResult:
     loss: np.ndarray
     results: list = field(default_factory=list)
     timings: dict = field(default_factory=dict)
+    regime: object = None           # Phase 32: hmm.HMMFit of the portfolio's daily returns (config 'regimes')
+    regime_path: object = None
 
 
 def is_clean(q):
@@ -138,6 +141,10 @@ def run_engine(cfg, workers=1):
         nw = adaptive.combination_weights(scores, scores.shape[0], cfg.combination, cfg.lookback, cfg.eta)
         r.results.append(ConfidenceResult(c, var, es, scores, cv, ce, summaries, mean_fz0, nv, ne, nw,
                                           (float(nw @ nv), float(nw @ ne))))
+    if cfg.regimes:
+        port = np.array([-bt.realized_loss(prices, weights, t) for t in range(1, prices.shape[0])])
+        r.regime = hmm.choose(port) if cfg.regimes < 0 else hmm.fit(port, cfg.regimes)
+        r.regime_path = hmm.viterbi(port, r.regime)
     t3 = time.perf_counter()
     r.timings = {"workers": workers, "load_ms": 1e3 * (t1 - t0), "forecast_ms": 1e3 * (t2 - t1),
                  "combine_ms": 1e3 * (t3 - t2)}

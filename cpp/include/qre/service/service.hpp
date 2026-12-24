@@ -136,6 +136,7 @@ namespace qre::service{
             {"fhs_garch", risk::BacktestMethod::GarchFiltered, true, "GARCH(1,1) filtered historical simulation"},
             {"garch_t", risk::BacktestMethod::GarchStudentT, true, "GARCH(1,1), Student-t shocks"},
             {"garch_evt", risk::BacktestMethod::GarchEvt, true, "GARCH(1,1) filter with a generalized Pareto tail"},
+            {"hmm", risk::BacktestMethod::Hmm, true, "two-regime hidden Markov model, tomorrow's loss a normal mixture (Phase 32)"},
         };
         return list;
     }
@@ -242,7 +243,7 @@ namespace qre::service{
         if(n * in.methods.size() > lim.max_forecasts)
             throw ValidationError("/methods", "this backtest needs " + std::to_string(n * in.methods.size()) + " forecasts; the limit is " + std::to_string(lim.max_forecasts));
         if(n * garch > lim.max_garch_forecasts)
-            throw ValidationError("/methods", "GARCH methods refit every day: " + std::to_string(n * garch) + " GARCH forecasts asked for, the limit is " + std::to_string(lim.max_garch_forecasts));
+            throw ValidationError("/methods", "GARCH and regime methods refit every day: " + std::to_string(n * garch) + " such forecasts asked for, the limit is " + std::to_string(lim.max_garch_forecasts));
         const double c = in.confidence[0];
         json::Value out = json::Value::array();
         for(const MethodInfo* m : in.methods){
