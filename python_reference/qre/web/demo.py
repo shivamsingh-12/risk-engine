@@ -178,6 +178,13 @@ class RateLimiter:
         if not ok:
             raise Rejected(429, "too many requests; please slow down", (1.0 - tokens) * self.every_s + 1)
 
+    def refund(self, client):
+        """Give back the token of a request that turned out to cost nothing (answered from stored results)."""
+        with self.lock:
+            if client in self.state:
+                tokens, last = self.state[client]
+                self.state[client] = (min(self.burst, tokens + 1.0), last)
+
 
 class Slot:
     """One calculation at a time, with a short bounded queue."""
@@ -285,6 +292,7 @@ class DemoApp(App):
         self.version = version or "dev"
         self.engine_timeout = ENGINE_TIMEOUT_S
         self.requests = RateLimiter(30, 2.0)
+        self._caller = threading.local()                  #the client of the request this thread is answering
         self.stream_starts = RateLimiter(4, 30.0)
 
     # ---- what the page reads first
@@ -335,6 +343,11 @@ class DemoApp(App):
     def _cached(self, kind, req, compute):
         key = self.results.key(kind, req)
         body = self.results.get(key)
+        client = getattr(self._caller, "client", None)
+        if body is not None and client:
+            #Phase 29: the limit protects the CPU; an answer that is already stored costs nothing, so it is not counted
+            self.requests.refund(client)
+            self._caller.client = None
         if body is None:
             with self.slot:
                 body = self.results.get(key)                # someone ahead in the queue may have computed it
@@ -409,6 +422,7 @@ class DemoApp(App):
     def admit(self, path, headers, peer):
         client = (headers.get("X-Forwarded-For") or peer).split(",")[0].strip()[:64]
         (self.stream_starts if path == "/api/stream/start" else self.requests).take(client)
+        self._caller.client = None if path == "/api/stream/start" else client    #one request per thread
 
     def log(self, **fields):
         line = json.dumps({"ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds"), **fields})

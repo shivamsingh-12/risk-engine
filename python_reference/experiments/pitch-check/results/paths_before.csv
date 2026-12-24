@@ -1,0 +1,5 @@
+path,clicks,keystrokes,words_read,server_wait_s,reading_s,acting_s,estimated_total_s,under_a_minute
+"sample portfolio, defaults",3,0,255,0.04,64.3,7.7,72,false
+"own 3 holdings by name (AAPL, KO, XOM), $25,000",8,22,155,0.03,39.1,32,71.1,false
+"own 5 holdings by name (MSFT, JNJ, WMT, JPM, PG), $40,000",12,48,155,0.78,39.1,52.1,92,false
+return visit,1,0,19,0.03,4.8,2.6,7.4,true

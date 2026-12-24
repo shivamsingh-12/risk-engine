@@ -3,7 +3,8 @@
 //   cd deploy && npm install --no-save playwright@1.63.0 axe-core@4.14.1 && npx playwright install chromium
 //   node ui_check.mjs http://localhost:8000
 //
-// Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
+// the dark theme (Phase 29), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -48,7 +49,8 @@ watch(page);
 // Phase 28: the site opens on a guided flow (portfolio, two settings, a story one card at a time, then the full view)
 await check("the site opens on a choice of portfolio", async () => {
   await page.goto(url);
-  await page.getByRole("heading", { name: /How much could a portfolio lose/ }).waitFor({ timeout: 90000 });
+  await page.getByRole("heading", { name: /could lose on a bad day, and why, in under a minute/ }).waitFor({ timeout: 90000 });
+  await page.locator(".pcard:not(.skeleton)").waitFor({ timeout: 30000 });      // the preview shows a real example
   const presets = await page.locator(".preset").count();
   must(presets >= 3, `only ${presets} presets`);
   return await axe(page, "welcome");
@@ -203,6 +205,48 @@ await check("the story fits a phone", async () => {
   const note = await axe(phone, "phone story");
   await phone.close();
   return `number at ${Math.round(y)} px; ${note}`;
+});
+
+// Phase 29: one button from the landing to a story; the amount can be changed inside the story
+await check("one click to an example; the amount changes inside the story", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  const big = page.locator(".card .big span").first();
+  await big.waitFor({ timeout: 90000 });
+  await page.waitForTimeout(300);
+  const before = Number((await big.innerText()).replace(/[^0-9.]/g, ""));
+  await page.locator(".storyplan").click();
+  await page.getByRole("button", { name: "$10,000" }).click();
+  await page.getByRole("button", { name: "Update the story" }).click();
+  await page.locator(".storyplan", { hasText: "$10,000" }).waitFor({ timeout: 90000 });
+  await page.waitForTimeout(300);
+  const after = Number((await page.locator(".card .big span").first().innerText()).replace(/[^0-9.]/g, ""));
+  must(before > 0 && Math.abs(after / before - 0.1) < 0.002, `bad day ${before} at $100,000 became ${after} at $10,000`);
+  return `$${before.toLocaleString()} → $${after.toLocaleString()}`;
+});
+
+// Phase 29: settings are remembered, and the dark theme passes the same accessibility checks
+await check("settings and the last portfolio are remembered; dark theme is accessible", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("radio", { name: "Dark" }).click();
+  await page.getByRole("radio", { name: /Just the gist/ }).click();
+  await page.getByRole("button", { name: "Close settings" }).click();
+  await page.reload();
+  must(await page.evaluate(() => document.documentElement.dataset.theme) === "dark", "dark theme not remembered");
+  const resume = page.getByRole("region", { name: "Pick up where you left off" });
+  await resume.waitFor();
+  await axe(page, "landing, dark");
+  await resume.getByRole("button").click();
+  await page.locator(".card").first().waitFor({ timeout: 90000 });
+  const dots = await page.locator(".dots .dot").count();
+  must(dots <= 5, `gist story has ${dots} cards`);
+  const note = await axe(page, "story card, dark");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Forget my settings and last portfolio" }).click();
+  await page.getByRole("button", { name: "Close settings" }).click();
+  must(await page.evaluate(() => !document.documentElement.dataset.theme), "forgetting kept the theme");
+  return `gist: ${dots - 1} cards; ${note}`;
 });
 
 await check("no errors in the browser console", async () => { must(!errors.length, errors.slice(0, 3).join(" | ")); });
