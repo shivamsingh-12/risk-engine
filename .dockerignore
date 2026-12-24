@@ -4,6 +4,9 @@
 !python_reference/qre
 !data/market_data/long_history_close.csv
 !deploy/requirements.txt
+!tools/fetch_ocr.py
+!data/ledger
+python_reference/qre/web/static/vendor/ocr
 **/__pycache__
 **/*.pyc
 **/.DS_Store
