@@ -17,6 +17,7 @@ from qre.engine.config import RunConfig
 from qre.models import hmm
 from qre.risk import adaptive
 from qre.risk import backtest as bt
+from qre.risk import factors as factor_model
 from qre.risk import scoring
 
 VERSION = "1.0.0"
@@ -62,6 +63,8 @@ class EngineResult:
     timings: dict = field(default_factory=dict)
     regime: object = None           # Phase 32: hmm.HMMFit of the portfolio's daily returns (config 'regimes')
     regime_path: object = None
+    factors: object = None          # Phase 34: risk.factors.FactorFit (config 'factors')
+    factor_days: list = field(default_factory=list)
 
 
 def is_clean(q):
@@ -141,6 +144,19 @@ def run_engine(cfg, workers=1):
         nw = adaptive.combination_weights(scores, scores.shape[0], cfg.combination, cfg.lookback, cfg.eta)
         r.results.append(ConfidenceResult(c, var, es, scores, cv, ce, summaries, mean_fz0, nv, ne, nw,
                                           (float(nw @ nv), float(nw @ ne))))
+    if cfg.factors:
+        ft = hd.load_price_csv(cfg.factors)
+        row_of = {d: i for i, d in enumerate(ft.dates)}
+        rr, rf = [], []
+        for t in range(1, prices.shape[0]):
+            i = row_of.get(r.dates[t])
+            if i is not None and np.all(np.isfinite(ft.prices[i])):
+                rr.append(t)
+                rf.append(i)
+        y = np.array([-bt.realized_loss(prices, weights, t) for t in rr])
+        A = np.array([prices[t] / prices[t - 1] - 1.0 for t in rr])
+        r.factors = factor_model.fit(y, ft.prices[rf], ft.tickers, A, sequential=cfg.factor_sequential)
+        r.factor_days = [r.dates[t] for t in rr]
     if cfg.regimes:
         port = np.array([-bt.realized_loss(prices, weights, t) for t in range(1, prices.shape[0])])
         r.regime = hmm.choose(port) if cfg.regimes < 0 else hmm.fit(port, cfg.regimes)

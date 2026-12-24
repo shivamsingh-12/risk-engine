@@ -38,7 +38,7 @@ def _f(x):
 
 
 def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=None, combination="equal",
-             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None, nice=0, regimes="auto"):
+             window=250, burn=100, qre_run=None, keep_dir=None, timeout=None, nice=0, regimes="auto", factors=None):
     """Returns a dict with next_day, backtest and forecast series, plus which engine ran. nice > 0 runs the C++
     engine at a lower CPU priority (Phase 26 jobs, so interactive requests stay quick)."""
     models = list(models or ALL_MODELS)
@@ -49,9 +49,15 @@ def run_risk(dates, tickers, prices, weights, confidence=(0.99, 0.975), models=N
         write_price_csv(data, dates, tickers, prices)
         weights_txt = ", ".join(f"{t}={w!r}" for t, w in zip(tickers, weights))
         out = os.path.join(work, "report")
+        fpath = None
+        if factors is not None:                      # Phase 34: (dates, names, T x K returns)
+            from qre.web.factors import write_csv
+            fpath = os.path.join(work, "factors.csv")
+            write_csv(fpath, *factors)
         text = (f"data = {data}\nweights = {weights_txt}\nconfidence = {', '.join(repr(c) for c in confidence)}\n"
                 f"window = {window}\nmodels = {', '.join(models)}\ncombination = {combination}\n"
-                f"burn = {burn}\n" + (f"regimes = {regimes}\n" if regimes else "") + f"output = {out}\n")
+                f"burn = {burn}\n" + (f"regimes = {regimes}\n" if regimes else "")
+                + (f"factors = {fpath}\nfactor_split = sequential\n" if fpath else "") + f"output = {out}\n")
         conf_path = os.path.join(work, "run.conf")
         with open(conf_path, "w") as fh:
             fh.write(text)
@@ -87,6 +93,7 @@ def read_report(out, confidence):
                                 "traffic_light": r["traffic_light"], "z2": float(r["z2"]),
                                 "mean_fz0": float(r["mean_fz0"])})
     res["regime"] = read_regime(out)
+    res["factors"] = read_factors(out)
     for c in confidence:
         tag = "%g" % (100 * c)
         rows = _rows(os.path.join(out, f"forecasts_{tag}.csv"))
@@ -112,3 +119,19 @@ def read_regime(out):
             "iterations": int(rows[0]["iterations"]),
             "path": {"dates": [r["date"] for r in path], "probs": [[float(r[f"p{j}"]) for j in range(k)] for r in path],
                      "viterbi": [int(r["viterbi"]) for r in path]}}
+
+
+def read_factors(out):
+    """Phase 34: the factor report (factors.csv, factor_betas.csv), or None when the run had no factors."""
+    if not os.path.exists(os.path.join(out, "factors.csv")):
+        return None
+    from qre.web.factors import NAMES
+    rows = {r["factor"]: r for r in _rows(os.path.join(out, "factors.csv"))}
+    meta = ("specific", "total", "alpha", "r2", "days")
+    facs = [{"factor": k, "label": NAMES.get(k, k), "beta": float(r["beta"]), "t_stat": float(r["t_stat"]),
+             "contribution": float(r["contribution"]), "share": float(r["share"])}
+            for k, r in rows.items() if k not in meta]
+    betas = _rows(os.path.join(out, "factor_betas.csv"))
+    return {"factors": facs, "specific_share": float(rows["specific"]["share"]), "total_var": float(rows["total"]["contribution"]),
+            "alpha": float(rows["alpha"]["beta"]), "r2": float(rows["r2"]["beta"]), "days": int(rows["days"]["beta"]),
+            "assets": [{"asset": b["asset"], "beta": {k["factor"]: float(b[k["factor"]]) for k in facs}} for b in betas]}

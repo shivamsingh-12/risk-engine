@@ -5,7 +5,8 @@
 //
 // Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
-// recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the factor
+// breakdown (Phase 34), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -288,6 +289,21 @@ await check("the weather card forecasts five days from the regime model", async 
   must(chance >= 34 && chance <= 100, `tomorrow's chance ${chance}%`);
   const note = await axe(page, "weather");
   return `${await page.locator(".card h2").innerText()}, ${chance}%; ${note}`;
+});
+
+// Phase 34: the factor breakdown, split market first, so every share is non-negative
+await check("the drivers card splits the swings by factor", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  const tab = page.getByRole("tab", { name: /^Mostly/ });
+  await tab.click();
+  const vals = await page.locator(".fbar .fval").allInnerTexts();
+  must(vals.length >= 2 && vals.every((v) => !v.startsWith("−")), `shares ${vals.join(" ")}`);
+  const total = vals.reduce((a, v) => a + Number(v.replace("%", "")), 0);
+  must(Math.abs(total - 100) <= vals.length, `shares add to ${total}%`);
+  const note = await axe(page, "drivers");
+  return `${await page.locator(".card h2").innerText()}: ${vals.join(", ")}; ${note}`;
 });
 
 // Phase 33: the track record opens from the header: the live record's check and the 20-year replay

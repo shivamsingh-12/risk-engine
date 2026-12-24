@@ -65,6 +65,8 @@ namespace qre::engine{
         long mc_paths = 20000;
         long seed = 42;
         long regimes = 0;                       //Phase 32: 0 = off, 2 or 3 regimes, -1 = "auto" (lower BIC of 2 and 3)
+        std::string factors;                    //Phase 34: CSV of daily factor returns (date, one column per factor)
+        bool factor_sequential = false;         //Phase 34: factor_split = sequential (orthogonalized in order) | euler
         std::string output = "runs/latest";
     };
 
@@ -158,6 +160,11 @@ namespace qre::engine{
                 else if(key == "lambda") c.lambda = to_double(key, v);
                 else if(key == "mc_paths") c.mc_paths = to_long(key, v);
                 else if(key == "seed") c.seed = to_long(key, v);
+                else if(key == "factors") c.factors = v;
+                else if(key == "factor_split"){
+                    if(v != "euler" && v != "sequential") throw InvalidInputError("factor_split must be euler or sequential");
+                    c.factor_sequential = v == "sequential";
+                }
                 else if(key == "regimes"){
                     if(v == "auto") c.regimes = -1;
                     else if(v == "off") c.regimes = 0;
@@ -208,6 +215,8 @@ namespace qre::engine{
         o << "\ncombination = " << combination_name(c.combination) << "\nlookback = " << c.lookback << "\neta = " << c.eta
           << "\nburn = " << c.burn << "\nlambda = " << c.lambda << "\nmc_paths = " << c.mc_paths << "\nseed = " << c.seed
           << (c.regimes == 0 ? "" : c.regimes < 0 ? "\nregimes = auto" : "\nregimes = " + std::to_string(c.regimes))
+          << (c.factors.empty() ? "" : "\nfactors = " + c.factors)
+          << (c.factor_sequential ? "\nfactor_split = sequential" : "")
           << "\noutput = " << c.output << "\n";
         return o.str();
     }

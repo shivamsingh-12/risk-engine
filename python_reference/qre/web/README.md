@@ -95,6 +95,14 @@ rewritten; each carries a SHA-256 hash of the row before it (`python -m qre.web.
 serves the chain check, the live record with Kupiec, Christoffersen and traffic-light results, and the 20-year replay
 (`data/ledger/replay.json`, written by Experiment 38); the header's "Track record" button shows them.
 
+**What drives it (Phase 34)**
+
+Each analysis also passes the engine ten factor returns built from the stored ETF prices (`qre/web/factors.py`:
+market SPY, small IWM−SPY, rates IEF, credit HYG−IEF, abroad EFA−SPY, gold GLD, and tech, banks, energy and defensive
+sectors against SPY) with `factor_split = sequential`. The result carries `risk.factors`: each factor's beta and share
+of the portfolio's variance, the share specific to the holdings, R², and every holding's betas. The story's "Mostly …"
+card draws them.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

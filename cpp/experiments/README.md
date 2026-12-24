@@ -43,5 +43,6 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 36 | Can the C++ engine run in the browser, give the same numbers and keep up with a finger? | browser-engine | py, js, C++ |
 | 37 | Do market "weather" regimes exist, can we see them in time, and do they help? | regimes | py, C++ |
 | 38 | How good is the record we can show, can it be trusted, and how soon does it mean anything? | track-record | py |
+| 39 | How much of a portfolio's risk do simple factors explain, and do the drivers say the right thing? | factors | py, C++ |
 
 Every experiment is its own executable, built into `build/experiments/`. Run one from the repo root and it rewrites its `results/` folder. `docs/research_questions.md` lists the question each one asks and the short answer.

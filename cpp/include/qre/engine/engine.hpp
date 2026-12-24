@@ -5,8 +5,10 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <Eigen/Dense>
+#include "qre/risk/factors.hpp"
 #include "qre/models/hmm.hpp"
 #include "qre/core/exceptions.hpp"
 #include "qre/core/types.hpp"
@@ -56,6 +58,10 @@ namespace qre::engine{
         bool has_regime = false;
         models::hmm::Fit regime;
         std::vector<int> regime_path;               //most likely regime per return day (Viterbi)
+        //Phase 34: the factor breakdown over the days that have both returns and factor returns (config 'factors')
+        bool has_factors = false;
+        risk::factors::Fit factors;
+        std::vector<std::string> factor_days;
     };
 
     //64-bit FNV-1a of a byte string: a cheap fingerprint so a report can be tied to the exact input file
@@ -162,6 +168,30 @@ namespace qre::engine{
                 cr.next_combined.es += cr.next_weights(static_cast<Eigen::Index>(k)) * cr.next_day[k].es;
             }
             r.results.push_back(std::move(cr));
+        }
+        if(!cfg.factors.empty()){
+            const data::PriceTable ft = data::load_price_csv(cfg.factors);
+            std::unordered_map<std::string, Eigen::Index> row_of;
+            for(std::size_t i = 0; i < ft.dates.size(); ++i) row_of[ft.dates[i]] = static_cast<Eigen::Index>(i);
+            std::vector<Eigen::Index> rows_r, rows_f;
+            for(Eigen::Index t = 1; t < T; ++t){
+                const auto it = row_of.find(r.dates[static_cast<std::size_t>(t)]);
+                if(it == row_of.end() || !ft.prices.row(it->second).allFinite()) continue;
+                rows_r.push_back(t);
+                rows_f.push_back(it->second);
+            }
+            const auto n = static_cast<Eigen::Index>(rows_r.size());
+            Eigen::VectorXd y(n);
+            Eigen::MatrixXd F(n, ft.prices.cols()), A(n, r.prices.cols());
+            for(Eigen::Index i = 0; i < n; ++i){
+                const Eigen::Index t = rows_r[static_cast<std::size_t>(i)];
+                y(i) = -risk::realized_loss(r.prices, r.weights, t);
+                F.row(i) = ft.prices.row(rows_f[static_cast<std::size_t>(i)]);
+                A.row(i) = (r.prices.row(t).array() / r.prices.row(t - 1).array() - 1.0).matrix();
+                r.factor_days.push_back(r.dates[static_cast<std::size_t>(t)]);
+            }
+            r.factors = risk::factors::fit(y, F, ft.tickers, A, cfg.factor_sequential);
+            r.has_factors = true;
         }
         if(cfg.regimes != 0){
             std::vector<double> port(static_cast<std::size_t>(T - 1));
