@@ -144,6 +144,13 @@ The options tab adds the sensitivities of the book's ES under the recommended me
 each position's share of them (an Euler allocation that adds up to 100%; negative means a hedge), and the change if a
 position's implied volatility rises one point.
 
+**The volatility surface (Phase 41)**
+
+`data/surfaces/*.json` holds SVI surfaces fitted to the SPY, QQQ and AAPL option chains (`tools/fit_surfaces.py`,
+`qre.models.surface`). The options tab draws their smiles, and a blank implied volatility on one of those underlyings is
+read from the surface at the option's strike and expiry, with the level moved to today's (the VIX for SPY, the EWMA
+volatility otherwise). The source is shown next to each position.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

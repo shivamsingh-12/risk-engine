@@ -6,6 +6,7 @@
 !deploy/requirements.txt
 !tools/fetch_ocr.py
 !data/ledger
+!data/surfaces
 python_reference/qre/web/static/vendor/ocr
 **/__pycache__
 **/*.pyc

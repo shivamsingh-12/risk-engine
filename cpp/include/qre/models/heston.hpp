@@ -163,6 +163,23 @@ namespace qre::models{
         return x;
     }
 
+    //Phase 41: quotes off a fitted surface, where each expiry has its own forward and discount factor (dividends and
+    //funding inside them): priced as a no-dividend Heston call on an effective spot F D at the rate -ln(D) / T
+    struct HestonForwardQuote{
+        double strike, maturity, forward, discount;
+        double price;       //discounted call price
+        double vega;        //d price / d vol at the quote's implied vol
+    };
+
+    inline double calibration_error(const HestonParams& p, const std::vector<HestonForwardQuote>& quotes){
+        double s = 0.0;
+        for(const auto& q : quotes){
+            const double e = (heston_price(p, q.forward * q.discount, q.strike, -std::log(q.discount) / q.maturity, q.maturity) - q.price) / q.vega;
+            s += e * e;
+        }
+        return std::sqrt(s / static_cast<double>(quotes.size()));
+    }
+
     struct HestonCalibration{
         HestonParams params;
         double rmse;
@@ -177,6 +194,24 @@ namespace qre::models{
         if(quotes.empty()) throw InvalidInputError("need at least one quote");
         auto obj = [&](const Eigen::VectorXd& x){
             try{ return calibration_error(heston_params_from_x(x), spot, rate, quotes); }
+            catch(const NumericalError&){ return 1e6; }
+        };
+        optimization::MinimizeResult best{Eigen::VectorXd(), std::numeric_limits<double>::infinity(), 0, false};
+        for(const auto& s : starts){
+            const auto r = optimization::nelder_mead(obj, heston_x_from_params(s), 0.5, 1e-8, 1e-12, max_iter);
+            if(r.fx < best.fx) best = r;
+        }
+        return HestonCalibration{heston_params_from_x(best.x), best.fx, best.converged};
+    }
+
+    inline HestonCalibration calibrate_heston(const std::vector<HestonForwardQuote>& quotes,
+                                              const std::vector<HestonParams>& starts = {{2.0, 0.04, 0.5, -0.5, 0.04},
+                                                                                         {0.5, 0.09, 0.3, -0.7, 0.06},
+                                                                                         {5.0, 0.02, 0.9, -0.2, 0.02}},
+                                              int max_iter = 3000){
+        if(quotes.empty()) throw InvalidInputError("need at least one quote");
+        auto obj = [&](const Eigen::VectorXd& x){
+            try{ return calibration_error(heston_params_from_x(x), quotes); }
             catch(const NumericalError&){ return 1e6; }
         };
         optimization::MinimizeResult best{Eigen::VectorXd(), std::numeric_limits<double>::infinity(), 0, false};

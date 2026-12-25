@@ -1,10 +1,13 @@
 """Phase 25: options in the app. The portfolio's shares plus the options a visitor adds, valued by Black-Scholes and
 measured by the seven methods of qre.risk.options (Experiment 30 compares them over 2007 to 2026).
 
-Implied volatility: what the visitor enters, otherwise the underlying's EWMA volatility, or the VIX for SPY when the
-data has it. Phase 26 replaces these with implied volatilities read from option prices.
+Implied volatility: what the visitor enters; otherwise, for SPY, QQQ and AAPL, the implied-volatility surface fitted
+to their option chains (Phase 41, data/surfaces), with its smile kept and its level moved to today's (by the VIX for
+SPY, by the EWMA volatility otherwise); otherwise the underlying's EWMA volatility, or the VIX for SPY.
 """
+import json
 import math
+import os
 
 import numpy as np
 
@@ -30,6 +33,40 @@ METHODS = [  # key, label, what it misses
 
 class OptionsError(ValueError):
     pass
+
+
+SURFACE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "data", "surfaces")
+SMILE_DAYS = (30, 91, 365)
+SMILE_MONEYNESS = [x / 100 for x in range(70, 131, 5)]
+_surfaces = None
+
+
+def surfaces():
+    """The fitted surfaces (tools/fit_surfaces.py), loaded once; {} when there are none."""
+    global _surfaces
+    if _surfaces is None:
+        from qre.models.surface import Surface
+        _surfaces = {}
+        if os.path.isdir(SURFACE_DIR):
+            for f in sorted(os.listdir(SURFACE_DIR)):
+                if f.endswith(".json"):
+                    try:
+                        j = json.load(open(os.path.join(SURFACE_DIR, f)))
+                        _surfaces[j["ticker"]] = Surface.from_json(j)
+                    except (OSError, ValueError, KeyError):
+                        continue
+    return _surfaces
+
+
+def surface_level(surf, ticker, dates, vix, path_col):
+    """How much higher (> 1) or lower today's volatility level is than on the surface's date, or None when the data
+    does not reach that date. The VIX for SPY when it has both days; the EWMA volatility otherwise."""
+    if surf.asof not in dates:
+        return None, None
+    i = list(dates).index(surf.asof)
+    if ticker == "SPY" and vix is not None and np.isfinite(vix[i]) and np.isfinite(vix[-1]) and vix[i] > 0:
+        return float(vix[-1] / vix[i]), "VIX"
+    return float(path_col[-1] / path_col[i]), "EWMA"
 
 
 def parse_options(raw, universe):
@@ -88,6 +125,15 @@ def run_options(dates, tickers, prices, weights, value, rows, vix=None, confiden
     if vol_rel is None:
         notes.append("This data source has no VIX history, so the methods that move implied volatility are left out.")
 
+    surf_all, levels, smiles = surfaces(), {}, []
+    for j, t in enumerate(tickers):
+        if t in surf_all:
+            lv, by = surface_level(surf_all[t], t, dates, vix, paths[:, j])
+            if lv is not None:
+                levels[t] = (lv, by)
+                sv = surf_all[t]
+                smiles.append({"ticker": t, "asof": sv.asof, "level": lv, "level_by": by, "moneyness": SMILE_MONEYNESS,
+                               "days": list(SMILE_DAYS), "vols": [(sv.vol_moneyness(np.array(SMILE_MONEYNESS), d / 365) * lv).tolist() for d in SMILE_DAYS]})
     book, labels, used_vol = [], [], []
     for j, (t, w) in enumerate(zip(tickers, weights)):
         if w:
@@ -96,7 +142,11 @@ def run_options(dates, tickers, prices, weights, value, rows, vix=None, confiden
             used_vol.append(None)
     for t, kind, strike_pct, days, contracts, vol in rows:
         j = tickers.index(t)
-        if vol is None:
+        if vol is None and t in levels:
+            lv, by = levels[t]
+            vol = float(surf_all[t].vol_moneyness(strike_pct / 100, days / 365) * lv)
+            source = f"surface ({surf_all[t].asof} smile, today's level by the {by})"
+        elif vol is None:
             vol = vix[-1] / 100 if (t == "SPY" and vol_rel is not None) else float(paths[-1, j] * math.sqrt(op.TRADING_DAYS))
             source = "VIX" if t == "SPY" and vol_rel is not None else "EWMA"
         else:
@@ -139,6 +189,6 @@ def run_options(dates, tickers, prices, weights, value, rows, vix=None, confiden
         # the options alone: next to the shares' straight line their shape would not show
         "payoff": {"moves": MOVES, "vol_shifts": VOL_SHIFTS, "scope": "options",
                    "pnl": op.payoff_grid([x for x in book if x.kind != "stock"], spots, 0.0, MOVES, VOL_SHIFTS).tolist()},
-        "vol_factor": "VIX" if vol_rel is not None else None, "notes": notes,
+        "vol_factor": "VIX" if vol_rel is not None else None, "notes": notes, "smiles": smiles,
         "stock_value": float(sum(pos.quantity * spots[pos.underlying] for pos in book if pos.kind == "stock")),
     }

@@ -697,7 +697,7 @@ function OptionsPanel({ input, years, simple }) {
   return html`<div class="panel">
     <h3>Add <${T} k="option">options<//> to this portfolio</h3>
     <p class="caption">${simple ? "Add bought or sold calls and puts on your holdings, then see how they change what the portfolio could lose. Positive contracts are bought, negative are sold; each contract covers 100 shares."
-      : html`Options on the holdings, on top of the shares. Positive contracts are long, negative short; one contract = 100 shares. Priced by Black-Scholes with no dividends and a zero rate. Blank <${T} k="implied_vol">implied volatility<//> uses the VIX for SPY and the holding's EWMA volatility otherwise (Phase 26 will read it from option prices).`}</p>
+      : html`Options on the holdings, on top of the shares. Positive contracts are long, negative short; one contract = 100 shares. Priced by Black-Scholes with no dividends and a zero rate. Blank <${T} k="implied_vol">implied volatility<//> is read from the market's implied-volatility surface for SPY, QQQ and AAPL, and is the holding's EWMA volatility otherwise (the VIX for SPY when the surface's date is not in the data).`}</p>
     <div class="inline" style=${{ gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
       ${Object.entries(OPTION_PRESETS).map(([k, pr]) => html`<button key=${k} type="button" class="secondary small" onClick=${() => setRows(pr.rows(input.tickers))}>${pr.label}</button>`)}
     </div>
@@ -756,6 +756,15 @@ function OptionsPanel({ input, years, simple }) {
             </table></div>
           </div>
           <p class="caption">A negative share is a hedge: that position makes the bad days smaller.</p>` : null}
+      ${res.smiles && res.smiles.length ? html`<div class="subhead">The market's implied volatility, by strike</div>
+        <p class="caption">${simple ? `Options further below today's price cost more, in volatility terms: the market pays up for protection against falls. Blank implied vols for ${res.smiles.map((x) => x.ticker).join(", ")} are read from these curves.`
+          : html`From ${res.smiles.map((x) => x.ticker).join(", ")} option prices on ${res.smiles[0].asof}: an <${T} k="implied_vol">implied-volatility<//> surface fitted by SVI (Experiment 46), its smile kept and its level moved to today's (${res.smiles.map((x) => `${x.ticker} ×${num(x.level, 2)} by the ${x.level_by}`).join(", ")}). Blank implied vols for these underlyings come from it.`}</p>
+        ${res.smiles.map((sm) => html`<div key=${sm.ticker}>
+          ${res.smiles.length > 1 ? html`<p class="caption" style=${{ margin: "6px 0 0" }}><b>${sm.ticker}</b></p>` : null}
+          <${LineChart} dates=${sm.moneyness.map((m) => Math.round(100 * m) + "%")} xLabel=${(d) => d} width=${1100} height=${200}
+            series=${sm.days.map((d, k) => ({ name: `${d} days`, color: css(["--s1", "--s2", "--s3"][k]), values: sm.vols[k].map((v) => 100 * v) }))}
+            yFormat=${(t) => t.toFixed(0) + "%"} />
+        </div>`)}` : null}
       <div class="subhead">Positions</div>
       <div class="scroll" tabIndex="0"><table>
         <thead><tr><th style=${{ textAlign: "left" }}>Position</th><th>Value</th><th><${T} k="greek_delta">Delta<//> (shares)</th>${simple ? null : html`<th><${T} k="greek_gamma">Gamma<//> $ per 1% move²</th>`}<th><${T} k="greek_vega">Vega<//> $/pt</th><th><${T} k="greek_theta">Theta<//> $/day</th>${simple ? null : html`<th>Implied vol</th>`}</tr></thead>
