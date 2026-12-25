@@ -2629,14 +2629,14 @@ function ShareSheet({ card, pick, plan, r, onClose }) {
   <//>`;
 }
 
-function StoryCard({ card, detail, onShare }) {
+function StoryCard({ card, detail, onShare, on = true, lazy = false }) {
   const n = useCountUp(card.number);
   const fmt = card.numberFormat || ((x) => money(x));
-  return html`<article class="card">
+  return html`<article class=${"card tw-transition-[border-color] tw-duration-300 tw-ease-calm hover:tw-border-amber/40" + (on ? " on" : "")}>
     <h2>${card.title}</h2>
     ${card.number != null ? html`<div class="big"><span class=${card.numberClass || ""}>${fmt(n)}</span><small>${card.numberNote}</small></div>` : null}
     <p class="story-text">${card.text}</p>
-    <div class="picture">${card.picture}</div>
+    <div class="picture">${lazy ? html`<div class="tw-h-40" aria-hidden="true"></div>` : card.picture}</div>
     ${detail !== "gist" && card.how ? html`<${HowPanel} card=${card} detail=${detail} />` : null}
     ${detail === "all" && card.tech ? html`<p class="tech">${card.tech}</p>` : null}
     <div class="cardfoot"><${Explain} terms=${card.terms} />
@@ -2675,6 +2675,8 @@ function useSwipe(next, back, canNext, canBack) {
   return { dx, handlers: { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: () => { st.current = null; setDx(0); } } };
 }
 
+const chapter = (k) => String(k + 1).padStart(2, "0");
+
 function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan, startAt }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(plan);
@@ -2684,24 +2686,62 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
   useEffect(() => { setI((k) => Math.min(k, cards.length)); }, [cards.length]);
   const [sharing, setSharing] = useState(null);
   const total = cards.length + 1;                   // the last card is the ending
-  const next = () => setI((k) => Math.min(total - 1, k + 1));
-  const back = () => setI((k) => Math.max(0, k - 1));
+  //Desktop: the story is one scroll of numbered chapters, the card in the middle of the screen in focus. Phones keep
+  //one card at a time with the swipe (Phase 38).
+  const wide = useMedia("(min-width: 961px)");
+  const items = useRef([]);
+  const [near, setNear] = useState(() => new Set([0, 1, 2]));
+  const held = useRef(0);                         //while a step scrolls the page, the step decides the focus, not the scroll
+  const goTo = (k) => {
+    const t = Math.max(0, Math.min(total - 1, k));
+    held.current = Date.now() + (reduceMotion() ? 250 : 900);
+    setI(t);
+    setNear((s) => (s.has(t) ? s : new Set([...s, t])));
+    if (wide && items.current[t]) items.current[t].scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
+  };
+  const next = () => (wide ? goTo(i + 1) : setI((k) => Math.min(total - 1, k + 1)));
+  const back = () => (wide ? goTo(i - 1) : setI((k) => Math.max(0, k - 1)));
   useEffect(() => {
     const key = (e) => { if (e.target.closest && e.target.closest("input, select, textarea")) return;
-      if (e.key === "ArrowRight") next(); else if (e.key === "ArrowLeft") back(); };
+      if (e.key === "ArrowRight" || (wide && e.key === "ArrowDown" && e.altKey)) { e.preventDefault(); next(); }
+      else if (e.key === "ArrowLeft" || (wide && e.key === "ArrowUp" && e.altKey)) { e.preventDefault(); back(); } };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [total]);
+  }, [total, i, wide]);
+  //the chapter crossing the middle of the screen is the active one; pictures are drawn as they come near
+  useEffect(() => {
+    if (!wide || typeof IntersectionObserver !== "function") return undefined;
+    const at = (el) => Number(el.dataset.k);
+    const focus = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && Date.now() > held.current) setI(at(e.target)); }), { rootMargin: "-45% 0px -50% 0px" });
+    const soon = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) setNear((s) => (s.has(at(e.target)) ? s : new Set([...s, at(e.target)]))); }), { rootMargin: "900px 0px" });
+    items.current.forEach((el) => { if (el) { focus.observe(el); soon.observe(el); } });
+    return () => { focus.disconnect(); soon.disconnect(); };
+  }, [wide, total]);
+  useEffect(() => { if (wide && startAt && i > 0) setTimeout(() => goTo(i), 50); }, [wide]);
   const swipe = useSwipe(next, back, i < total - 1, i > 0);
   const heading = useRef(null);
-  useEffect(() => { if (heading.current) heading.current.focus(); }, [i]);
+  useEffect(() => { if (!wide && heading.current) heading.current.focus(); }, [i, wide]);
   const card = cards[i];
-  return html`<section class="flow story" aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`} ...${swipe.handlers}>
+  const ending = (on) => html`<article class=${"card end tw-transition-[border-color] tw-duration-300 tw-ease-calm hover:tw-border-amber/40" + (on ? " on" : "")}>
+    <h2>That's the story</h2>
+    <p class="story-text">Everything here, and more, is in the full view: every model's figures, ten crises and your own what-ifs, options, other ways to weight the holdings, and a live market simulation.</p>
+    <div class="endbtns">
+      <button type="button" class="run" onClick=${onDone}>Explore everything →</button>
+      ${cards.find((c) => c.apply) ? html`<button type="button" class="secondary" onClick=${() => onApply(cards.find((c) => c.apply).apply)}>Retell it with the calmer mix</button>` : null}
+      <button type="button" class="secondary" onClick=${onRestart}>Try another portfolio</button>
+      <button type="button" class="secondary" onClick=${() => goTo(0)}>Start the story again</button>
+    </div>
+    <${WatchButton} pick=${pick} plan=${plan} r=${r} />
+    <button type="button" class="link sharebtn" onClick=${() => setSharing({ key: "bad", ...cards[0] })}>Share this story</button>
+    <p class="caption">From daily prices ${r.data.start} to ${r.data.end}. Past patterns can break: these are estimates, not predictions or investment advice.</p>
+  </article>`;
+  return html`<section class=${"flow story" + (wide ? " story-scroll" : "")} aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`} ...${wide ? {} : swipe.handlers}>
     <div class="storybar">
       <button type="button" class="link storyplan" aria-expanded=${editing} onClick=${() => { setDraft(plan); setEditing(!editing); }}>
         ${pick.name} · ${money(r.input.value)} · ${CAUTION[plan.caution].label} <span aria-hidden="true">✎</span><span class="sr">change</span></button>
       <div class="dots" role="tablist" aria-label="Story progress">${Array.from({ length: total }, (_, k) => html`<button key=${k} type="button" role="tab"
-        aria-selected=${k === i} aria-label=${k < cards.length ? cards[k].title : "What next"} class=${"dot" + (k === i ? " on" : k < i ? " seen" : "")} onClick=${() => setI(k)}></button>`)}</div>
+        aria-selected=${k === i} aria-label=${k < cards.length ? cards[k].title : "What next"} class=${"dot" + (k === i ? " on" : k < i ? " seen" : "")} onClick=${() => goTo(k)}></button>`)}</div>
+      ${wide ? html`<span class="tw-font-mono tw-text-xs tw-tracking-widest tw-text-muted" aria-hidden="true">${chapter(i)} / ${chapter(total - 1)}</span>` : null}
       <button type="button" class="link" onClick=${onDone}>Skip to all the details</button>
     </div>
     ${editing ? html`<div class="planedit" role="region" aria-label="Change the amount or caution">
@@ -2709,27 +2749,28 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
       <div class="flownav"><button type="button" class="secondary" onClick=${() => setEditing(false)}>Cancel</button>
         <button type="button" class="run" disabled=${!(Number(draft.value) > 0)} onClick=${() => { setEditing(false); onChangePlan(draft); }}>Update the story</button></div>
     </div>` : null}
-    <div class=${"cardwrap" + (swipe.dx ? " dragging" : "")} key=${i} ref=${heading} tabIndex="-1" aria-live="polite"
-      style=${swipe.dx ? { transform: `translateX(${swipe.dx}px) rotate(${swipe.dx / 60}deg)`, opacity: Math.max(0.4, 1 - Math.abs(swipe.dx) / 600) } : null}>
-      ${card ? html`<${StoryCard} card=${card} detail=${detail} onShare=${setSharing} />` : html`<article class="card end">
-        <h2>That's the story</h2>
-        <p class="story-text">Everything here, and more, is in the full view: every model's figures, ten crises and your own what-ifs, options, other ways to weight the holdings, and a live market simulation.</p>
-        <div class="endbtns">
-          <button type="button" class="run" onClick=${onDone}>Explore everything →</button>
-          ${cards.find((c) => c.apply) ? html`<button type="button" class="secondary" onClick=${() => onApply(cards.find((c) => c.apply).apply)}>Retell it with the calmer mix</button>` : null}
-          <button type="button" class="secondary" onClick=${onRestart}>Try another portfolio</button>
-          <button type="button" class="secondary" onClick=${() => setI(0)}>Start the story again</button>
+    ${wide ? html`<ol class="chapters tw-relative tw-m-0 tw-list-none tw-p-0 tw-pl-20">
+        <div aria-hidden="true" class="tw-absolute tw-left-[27px] tw-top-6 tw-bottom-6 tw-w-px tw-bg-ink/10">
+          <div class="tw--ml-[0.5px] tw-w-[2px] tw-bg-amber tw-transition-[height] tw-duration-700 tw-ease-calm" style=${{ height: `${(100 * i) / Math.max(1, total - 1)}%` }}></div>
         </div>
-        <${WatchButton} pick=${pick} plan=${plan} r=${r} />
-        <button type="button" class="link sharebtn" onClick=${() => setSharing({ key: "bad", ...cards[0] })}>Share this story</button>
-        <p class="caption">From daily prices ${r.data.start} to ${r.data.end}. Past patterns can break: these are estimates, not predictions or investment advice.</p>
-      </article>`}
-    </div>
-    <div class="flownav">
-      <button type="button" class="secondary" disabled=${i === 0} onClick=${back}>← Back</button>
-      <span class="caption" style=${{ margin: 0 }}>${i + 1} of ${total}</span>
-      ${i < total - 1 ? html`<button type="button" class="run" onClick=${next}>Next →</button>` : html`<span></span>`}
-    </div>
+        ${Array.from({ length: total }, (_, k) => { const on = k === i; return html`<li key=${k} data-k=${k} ref=${(el) => { items.current[k] = el; }}
+            class="tw-relative tw-pb-12" aria-current=${on ? "step" : null}>
+          <span aria-hidden="true" class=${"tw-absolute tw--left-20 tw-top-7 tw-flex tw-h-14 tw-w-14 tw-items-center tw-justify-center tw-rounded-full tw-border tw-border-solid tw-font-mono tw-text-xs tw-tracking-widest tw-transition-colors tw-duration-500 tw-ease-calm "
+            + (on ? "tw-border-amber tw-bg-slate tw-text-amber" : k < i ? "tw-border-ink/20 tw-bg-obsidian tw-text-ink/70" : "tw-border-ink/10 tw-bg-obsidian tw-text-muted")}>${chapter(k)}</span>
+          <div class=${"tw-transition-opacity tw-duration-500 tw-ease-calm " + (on ? "tw-opacity-100" : "tw-opacity-80 hover:tw-opacity-100")}>
+            ${k < cards.length ? html`<${StoryCard} card=${cards[k]} detail=${detail} onShare=${setSharing} on=${on} lazy=${!near.has(k)} />` : ending(on)}
+          </div>
+        </li>`; })}
+      </ol>`
+    : html`<div class=${"cardwrap" + (swipe.dx ? " dragging" : "")} key=${i} ref=${heading} tabIndex="-1" aria-live="polite"
+        style=${swipe.dx ? { transform: `translateX(${swipe.dx}px) rotate(${swipe.dx / 60}deg)`, opacity: Math.max(0.4, 1 - Math.abs(swipe.dx) / 600) } : null}>
+        ${card ? html`<${StoryCard} card=${card} detail=${detail} onShare=${setSharing} />` : ending(true)}
+      </div>
+      <div class="flownav">
+        <button type="button" class="secondary" disabled=${i === 0} onClick=${back}>← Back</button>
+        <span class="caption" style=${{ margin: 0 }}>${i + 1} of ${total}</span>
+        ${i < total - 1 ? html`<button type="button" class="run" onClick=${next}>Next →</button>` : html`<span></span>`}
+      </div>`}
     ${sharing ? html`<${ShareSheet} card=${sharing} pick=${pick} plan=${plan} r=${r} onClose=${() => setSharing(null)} />` : null}
   </section>`;
 }
@@ -2849,6 +2890,9 @@ function App() {
   };
   //Phase 38: a shared link (?story=...) opens that story straight away, at the shared card
   const [startAt, setStartAt] = useState(null);
+  //the story's own look (obsidian, amber, editorial type), on whatever theme the rest of the app uses
+  useEffect(() => { const root = document.documentElement; if (stage === "story") root.dataset.look = "story"; else delete root.dataset.look;
+    return () => { delete root.dataset.look; }; }, [stage]);
   const shared = useRef(readStoryLink(location.search));
   useEffect(() => {
     const sh = shared.current;

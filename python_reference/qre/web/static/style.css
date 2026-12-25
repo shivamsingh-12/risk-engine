@@ -563,3 +563,29 @@ header { flex-wrap: wrap; }
 
 /* Phase 42: selling in a hurry */
 .lqtab td, .lqtab th { font-variant-numeric: tabular-nums; }
+
+/* The risk story's look: obsidian surfaces, one amber accent, editorial type (fonts and utilities in story.css,
+   built by deploy/tailwind). Applied while the story is on screen, whatever the app's own theme. */
+:root[data-look="story"] {
+  --bg: #0B0D12; --panel: #141821; --ink: #F4F4F6; --muted: #9CA3AF; --line: rgba(244, 244, 246, .10); --soft: #1B202B;
+  --accent: #F59E0B; --accent-ink: #0B0D12; --good: #3ccf7f; --warn: #f0b44c; --bad: #ff8585;
+  --s1: #7aa2ff; --s2: #36cfb7; --s3: #c08bff; --s4: #9CA3AF; --shadow: none;
+  --wx-calm: #e9c46a; --wx-mid: #7d8fa9; --wx-storm: #3a4766;
+  color-scheme: dark;
+}
+:root[data-look="story"] body { font-family: "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; }
+:root[data-look="story"] .story h2, :root[data-look="story"] .story .card h2 {
+  font-family: "Fraunces Variable", Georgia, serif; font-weight: 500; letter-spacing: -0.01em; font-variation-settings: "opsz" 72; }
+:root[data-look="story"] .story .card h2 { font-size: 30px; line-height: 1.15; }
+:root[data-look="story"] .story .big small, :root[data-look="story"] .story .eyebrow, :root[data-look="story"] .story .tech,
+:root[data-look="story"] .story .howlabel { font-family: "JetBrains Mono Variable", ui-monospace, monospace; letter-spacing: .02em; }
+:root[data-look="story"] .story .card { border-color: var(--line); background: var(--panel); }
+:root[data-look="story"] .story .card.on { border-color: rgba(245, 158, 11, .55); }
+:root[data-look="story"] .story .dots .dot.on { background: var(--accent); }
+:root[data-look="story"] .story .how { background: var(--soft); }
+.story-scroll .card { min-height: 0; }
+.story-scroll .storybar { margin-bottom: 20px; }
+:root[data-motion="reduce"] .story-scroll * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .story-scroll * { transition: none !important; } }
+:root[data-look="story"] .story .playbtn { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+:root[data-look="story"] .story .playbtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

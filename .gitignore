@@ -20,3 +20,4 @@ Claude outputs/
 deploy/node_modules/
 deploy/package-lock.json
 python_reference/qre/web/static/vendor/ocr/
+deploy/tailwind/node_modules/

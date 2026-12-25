@@ -1,0 +1,11 @@
+/* The risk story's look (see deploy/tailwind/build.sh). Fonts are served from static/vendor/fonts: the page's
+   Content-Security-Policy allows nothing from other sites, so Google Fonts are self-hosted (SIL Open Font License). */
+@font-face { font-family: "Fraunces Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("vendor/fonts/fraunces-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Plus Jakarta Sans Variable"; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url("vendor/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "JetBrains Mono Variable"; font-style: normal; font-display: swap; font-weight: 100 800;
+  src: url("vendor/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations"); }
+
+@tailwind components;
+@tailwind utilities;

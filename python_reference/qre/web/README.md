@@ -158,6 +158,17 @@ each holding's daily dollar volume, `qre.risk.liquidity`), as a share of a bad d
 would add a tenth to it. `data/liquidity.json` holds the daily dollar volumes; `tools/update_prices.py` rewrites it
 each evening from the same download as the prices.
 
+**The story's look**
+
+The risk story has its own look while it is on screen: deep obsidian (#0B0D12) with slate surfaces (#141821),
+off-white and grey text, and one amber accent (#F59E0B) for the active chapter and primary actions; Fraunces for
+headings, Plus Jakarta Sans for text, JetBrains Mono for chapter numbers and figures' notes. On a wide screen the
+story is one scroll of numbered chapters (01, 02, ...) joined by a progress line; the chapter in the middle of the
+screen is in focus and the others are slightly dimmed, and the dots, arrow keys and scrolling all move the focus.
+Phones keep one card at a time, with the swipe. The utilities come from Tailwind (prefix `tw-`, no preflight), built
+by `deploy/tailwind/build.sh` into `static/story.css` with the fonts self-hosted in `static/vendor/fonts` (the page's
+Content-Security-Policy allows nothing from other sites); both are committed, and CI rebuilds and compares them.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved
