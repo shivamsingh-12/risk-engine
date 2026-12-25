@@ -61,7 +61,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/market_data/long_history_close.csv data/ledger
+          git add data/market_data/long_history_close.csv data/ledger data/liquidity.json
           git commit -m "Data: prices to $LAST, track record"
           git pull --rebase origin main
           git push origin HEAD:main
