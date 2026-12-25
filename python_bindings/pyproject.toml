@@ -38,6 +38,8 @@ before-test = "pip install {project}/python_reference"
 test-command = "pytest -q {project}/python_bindings/tests"
 
 [tool.cibuildwheel.linux]
+# the engine is C++23: manylinux2014 (GCC 10) cannot build it; manylinux_2_28 has a current GCC toolset
+manylinux-x86_64-image = "manylinux_2_28"
 before-all = "yum install -y eigen3-devel || dnf install -y eigen3-devel || true"
 
 [tool.cibuildwheel.macos]
