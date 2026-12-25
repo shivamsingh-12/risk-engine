@@ -1,0 +1,11 @@
+{
+  "name": "qre-story-css",
+  "private": true,
+  "description": "Builds static/story.css (Tailwind, prefix tw-) and copies the story's self-hosted fonts; see build.sh",
+  "devDependencies": {
+    "tailwindcss": "3.4.17",
+    "@fontsource-variable/fraunces": "5.2.5",
+    "@fontsource-variable/plus-jakarta-sans": "5.2.5",
+    "@fontsource-variable/jetbrains-mono": "5.2.5"
+  }
+}

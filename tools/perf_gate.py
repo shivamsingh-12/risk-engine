@@ -27,7 +27,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLDEN = os.path.join(ROOT, "configs", "perf_golden.json")
 STATIC = os.path.join(ROOT, "python_reference", "qre", "web", "static")
-ASSETS = ["app.js", "engine.js", "imports.js", "style.css", "index.html", "engine/qre.wasm"]
+ASSETS = ["app.js", "engine.js", "imports.js", "style.css", "story.css", "index.html", "engine/qre.wasm"]
 
 
 def list_cases(binary):

@@ -3,7 +3,7 @@
 //   cd deploy && npm install --no-save playwright@1.63.0 axe-core@4.14.1 && npx playwright install chromium
 //   node ui_check.mjs http://localhost:8000
 //
-// Checks: the guided flow (Phase 28: welcome, settings, a story of cards, on desktop and phone), remembered settings and
+// Checks: the guided flow (Phase 28: welcome, settings, a story of cards: chapters on desktop, one card at a time on a phone), remembered settings and
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
 // recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the factor
 // breakdown (Phase 34), the link network (Phase 35), the playable
@@ -59,7 +59,7 @@ await check("the site opens on a choice of portfolio", async () => {
   return await axe(page, "welcome");
 });
 
-await check("two settings, then a story told one card at a time", async () => {
+await check("two settings, then the story told in chapters", async () => {
   await page.locator(".preset").first().click();
   await page.getByRole("heading", { name: "Two quick questions" }).waitFor();
   must(await page.getByRole("radio", { name: /Cautious/ }).first().getAttribute("aria-checked") === "true", "Cautious is not the default");
@@ -67,20 +67,26 @@ await check("two settings, then a story told one card at a time", async () => {
   await page.getByRole("button", { name: "Show me →" }).click();
   await page.locator(".card").first().waitFor({ timeout: 90000 });
   must(/\$[\d,]+/.test(await page.locator(".card .big").first().innerText()), "the first card has no dollar figure");
-  await axe(page, "story card");
+  //on a wide screen the story is one scroll of numbered chapters; the one in the middle of the screen is in focus
+  const chapters = await page.locator(".chapters > li").count();
+  must(chapters >= 7, `only ${chapters} chapters`);
+  const active = async () => Number(await page.locator(".chapters > li[aria-current=step]").getAttribute("data-k"));
   await page.keyboard.press("ArrowRight");
-  await page.getByText("2 of", { exact: false }).waitFor();
+  await page.waitForFunction(() => document.querySelector(".chapters > li[aria-current=step]")?.dataset.k === "1");
   await page.keyboard.press("ArrowLeft");
-  await page.getByText("1 of", { exact: false }).waitFor();
-  let cards = 1;
-  while (await page.getByRole("button", { name: "Next →" }).count()) {
-    await page.getByRole("button", { name: "Next →" }).click();
-    cards++;
-    must(cards < 20, "the story does not end");
-  }
-  must(cards >= 6, `only ${cards} cards`);
+  await page.waitForFunction(() => document.querySelector(".chapters > li[aria-current=step]")?.dataset.k === "0");
+  must(await active() === 0 && (await page.locator(".card.on").count()) === 1, "not exactly one card in focus");
+  //scrolling moves the focus too (once the step's own scroll has settled)
+  await page.waitForTimeout(400);
+  await page.locator(".chapters > li").nth(3).scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 200);
+  await page.waitForFunction(() => Number(document.querySelector(".chapters > li[aria-current=step]")?.dataset.k) > 0);
+  const marker = await page.locator(".chapters > li").nth(0).locator("span").first().innerText();
+  must(marker === "01", `first chapter marker ${marker}`);
+  await axe(page, "story chapters");
+  await page.getByRole("tab", { name: "What next" }).click();
   await page.getByRole("button", { name: "Explore everything →" }).click();
-  return `${cards} cards`;
+  return `${chapters} chapters, focus follows keys and scrolling`;
 });
 
 await check("the story ends in the full view, with the same numbers", async () => {
@@ -214,7 +220,7 @@ await check("the story fits a phone", async () => {
 await check("one click to an example; the amount changes inside the story", async () => {
   await page.goto(url);
   await page.getByRole("button", { name: "Show me an example" }).click();
-  const big = page.locator(".card .big span").first();
+  const big = page.locator(".card.on .big span").first();
   await big.waitFor({ timeout: 90000 });
   await page.waitForTimeout(300);
   const before = Number((await big.innerText()).replace(/[^0-9.]/g, ""));
@@ -223,7 +229,7 @@ await check("one click to an example; the amount changes inside the story", asyn
   await page.getByRole("button", { name: "Update the story" }).click();
   await page.locator(".storyplan", { hasText: "$10,000" }).waitFor({ timeout: 90000 });
   await page.waitForTimeout(300);
-  const after = Number((await page.locator(".card .big span").first().innerText()).replace(/[^0-9.]/g, ""));
+  const after = Number((await page.locator(".card.on .big span").first().innerText()).replace(/[^0-9.]/g, ""));
   must(before > 0 && Math.abs(after / before - 0.1) < 0.002, `bad day ${before} at $100,000 became ${after} at $10,000`);
   return `$${before.toLocaleString()} → $${after.toLocaleString()}`;
 });
@@ -286,10 +292,10 @@ await check("the weather card forecasts five days from the regime model", async 
   must(days === 5, `${days} forecast days`);
   const strip = await page.locator(".wxstrip").getAttribute("aria-label");
   must(/Calm \d+% of days/.test(strip), `strip label: ${strip}`);
-  const chance = Number((await page.locator(".card .big span").first().innerText()).replace(/[^0-9]/g, ""));
+  const chance = Number((await page.locator(".card.on .big span").first().innerText()).replace(/[^0-9]/g, ""));
   must(chance >= 34 && chance <= 100, `tomorrow's chance ${chance}%`);
   const note = await axe(page, "weather");
-  return `${await page.locator(".card h2").innerText()}, ${chance}%; ${note}`;
+  return `${await page.locator(".card.on h2").innerText()}, ${chance}%; ${note}`;
 });
 
 // Phase 34: the factor breakdown, split market first, so every share is non-negative
@@ -304,7 +310,7 @@ await check("the drivers card splits the swings by factor", async () => {
   const total = vals.reduce((a, v) => a + Number(v.replace("%", "")), 0);
   must(Math.abs(total - 100) <= vals.length, `shares add to ${total}%`);
   const note = await axe(page, "drivers");
-  return `${await page.locator(".card h2").innerText()}: ${vals.join(", ")}; ${note}`;
+  return `${await page.locator(".card.on h2").innerText()}: ${vals.join(", ")}; ${note}`;
 });
 
 // Phase 35: the link network switches between calm and rough days
@@ -328,7 +334,7 @@ await check("the explainer drops the days in and moves the line", async () => {
   await page.goto(url);
   await page.getByRole("button", { name: "Show me an example" }).click();
   await page.locator(".card .big").first().waitFor({ timeout: 90000 });
-  await page.getByRole("button", { name: "▸ Play with it" }).click();
+  await page.locator(".card.on").getByRole("button", { name: "▸ Play with it" }).click();
   const text = page.locator(".play p[aria-live]");
   await text.waitFor({ timeout: 10000 });
   const a = await text.innerText();
@@ -349,7 +355,7 @@ await check("riding out a bad month, and the comfort slider", async () => {
   must(holds >= 3, `${holds} holding periods`);
   const downs = (await page.locator(".hold-v b").allInnerTexts()).map((x) => Number(x.replace("%", "")));
   must(downs.every((d) => d >= 0 && d <= 100) && downs[downs.length - 1] <= downs[0], `down shares ${downs.join(", ")}`);
-  const month = await page.locator(".card .big span").first().innerText();
+  const month = await page.locator(".card.on .big span").first().innerText();
   await page.getByRole("tab", { name: "How much swing is right for you?" }).click();
   const bad = page.locator(".cm-grid b").first();
   await bad.waitFor({ timeout: 30000 });
@@ -400,7 +406,7 @@ await check("a card is shared as a picture and a link", async () => {
   await page.getByRole("button", { name: "Show me an example" }).click();
   await page.locator(".card .big").first().waitFor({ timeout: 90000 });
   await page.getByRole("tab", { name: "Could you ride out a bad month?" }).click();
-  await page.getByRole("button", { name: "Share this card" }).click();
+  await page.locator(".card.on").getByRole("button", { name: "Share this card" }).click();
   const img = page.locator("img.shareimg");
   await img.waitFor();
   const hidden = await img.getAttribute("src");
@@ -417,8 +423,9 @@ await check("a card is shared as a picture and a link", async () => {
   const other = await context.newPage();
   watch(other);
   await other.goto(link0);
-  await other.locator(".card h2").first().waitFor({ timeout: 90000 });
-  const title = await other.locator(".card h2").first().innerText();
+  await other.locator(".card.on h2").waitFor({ timeout: 90000 });
+  await other.waitForTimeout(400);
+  const title = await other.locator(".card.on h2").innerText();
   must(title === "Could you ride out a bad month?" && !(await other.url()).includes("story="), `opened at "${title}", ${other.url()}`);
   await other.close();
   return `1200x630 PNG, amount only when shown, link reopens "${title}"; ${note}`;
@@ -463,12 +470,12 @@ await check("selling in a hurry: cost, stakes and where it starts to matter", as
   await page.getByRole("tab", { name: /^Selling in a hurry/ }).click();
   const rows = await page.locator(".lqtab tbody tr").count();
   must(rows >= 2, `${rows} holdings in the table`);
-  const text = await page.locator(".card .story-text").innerText();
+  const text = await page.locator(".card.on .story-text").innerText();
   must(/starts adding a tenth to the bad day at about \$[\d,]+/.test(text), `text: ${text.slice(0, 160)}`);
-  const n = Number((await page.locator(".card .big span").first().innerText()).replace(/[^0-9]/g, ""));
+  const n = Number((await page.locator(".card.on .big span").first().innerText()).replace(/[^0-9]/g, ""));
   must(n > 0 && n < 1000, `cost $${n} for the example's amount`);
   const note = await axe(page, "liquidity");
-  return `${await page.locator(".card h2").innerText()}: $${n}; ${note}`;
+  return `${await page.locator(".card.on h2").innerText()}: $${n}; ${note}`;
 });
 
 // Phase 33: the track record opens from the header: the live record's check and the 20-year replay

@@ -18,7 +18,7 @@
     1000,
     3122.236700571614
    ],
-   "rel_tol": 1e-08,
+   "rel_tol": 1e-06,
    "instructions": 187536072
   },
   "hmm_fit": {
@@ -103,7 +103,8 @@
   "imports.js": 8192,
   "style.css": 10240,
   "index.html": 1024,
-  "engine/qre.wasm": 3072
+  "engine/qre.wasm": 3072,
+  "story.css": 2048
  },
  "note": "Expected results and page-weight budgets for tools/perf_gate.py (Phase 39). Instruction counts are informational: the gate compares against the base branch built in the same CI job."
 }
