@@ -19,7 +19,7 @@ def test_results_compare_with_a_relative_tolerance():
 
 def test_the_golden_file_covers_every_case_and_budgets_every_page_file():
     g = json.load(open(pg.GOLDEN))
-    cases = ["kernel_scenario", "garch_fit", "hmm_fit", "factor_fit", "dependence", "ledoit_wolf", "heston_price", "engine_ci"]
+    cases = ["kernel_scenario", "garch_fit", "hmm_fit", "factor_fit", "dependence", "ledoit_wolf", "heston_price", "tail_greeks", "engine_ci"]
     assert sorted(g["cases"]) == sorted(cases)
     assert all(g["cases"][c]["results"] and all(map(lambda x: x == x, g["cases"][c]["results"])) for c in cases)
     for f in pg.ASSETS:

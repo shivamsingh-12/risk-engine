@@ -137,6 +137,13 @@ a download, and a link (`?story=...`: holdings, caution, card, and the amount on
 story at that card. Amounts are hidden by default: figures become shares of the portfolio. Swiping between cards
 follows the finger and ignores touches that start on sliders, buttons and charts.
 
+**What moves an option book's bad days (Phase 40)**
+
+The options tab adds the sensitivities of the book's ES under the recommended method, computed by AAD
+(`qre.risk.tail_greeks`, C++ `risk/tail_greeks.hpp`): how much the bad days change if each underlying rises 1%,
+each position's share of them (an Euler allocation that adds up to 100%; negative means a hedge), and the change if a
+position's implied volatility rises one point.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

@@ -28,6 +28,11 @@
 #include "qre/risk/dependence.hpp"
 #include "qre/risk/factors.hpp"
 #include "qre/risk/garch.hpp"
+//a case for a newer header is left out when the gate builds this file against an older base branch
+#if __has_include("qre/risk/tail_greeks.hpp")
+#include "qre/risk/tail_greeks.hpp"
+#define QRE_PERF_TAIL_GREEKS 1
+#endif
 
 using namespace qre;
 
@@ -143,6 +148,27 @@ namespace{
                     return std::vector<double>{sum};
                 });
             }});
+#ifdef QRE_PERF_TAIL_GREEKS
+        c.push_back({"tail_greeks", "VaR/ES sensitivities of a 50-position option book by AAD, 1,000 scenarios with implied-vol moves",
+            []{
+                auto R = std::make_shared<Eigen::MatrixXd>(returns(1000, 5, 8));
+                auto vr = std::make_shared<Eigen::MatrixXd>((-2.0 * R->col(0)).array().exp().matrix());
+                auto book = std::make_shared<risk::options::Book>();
+                Eigen::VectorXd spots(5);
+                spots << 100, 50, 250, 30, 600;
+                for(int k = 0; k < 50; ++k){
+                    const Eigen::Index j = k % 5;
+                    if(k < 5) book->push_back({j, risk::options::Kind::Stock, 100.0});
+                    else book->push_back({j, k % 2 ? risk::options::Kind::Call : risk::options::Kind::Put, (k % 3 ? 100.0 : -200.0),
+                                          spots(j) * (0.9 + 0.004 * k), (20.0 + 6.0 * k) / 365.0, 0.15 + 0.004 * k});
+                }
+                auto sp = std::make_shared<Eigen::VectorXd>(spots);
+                return std::function<std::vector<double>()>([R, vr, book, sp]{
+                    const auto g = risk::options::tail_greeks(*book, *sp, 0.01, *R, 0.99, *vr, 1);
+                    return std::vector<double>{g.es, g.var, g.es_spot.sum(), g.es_vol.sum(), g.es_rate};
+                });
+            }});
+#endif
         c.push_back({"engine_ci", "the production run of configs/ci_smoke.conf on one thread (8 models, backtests, regimes, factors, dependence)",
             []{
                 auto cfg = std::make_shared<engine::RunConfig>(engine::load_config("configs/ci_smoke.conf"));

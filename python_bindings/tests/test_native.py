@@ -124,3 +124,20 @@ def test_real_prices():
     v, e = qn.var_es(data, w, method="historical", confidence=0.99)
     rv, re_ = bt.forecast_var_es(data, w, len(data), 250, 0.99, "historical")
     assert abs(v - rv) < 1e-12 and 0 < v < e < 0.2
+
+
+def test_option_tail_greeks_match_the_reference():
+    from qre.risk import options as op
+    from qre.risk import tail_greeks as tg
+    rng = np.random.default_rng(40)
+    spots = np.array([100.0, 50.0])
+    R = rng.standard_t(4, (250, 2)) * 0.012
+    vr = np.exp(rng.normal(0, 0.05, 250))
+    rows = [(0, "stock", 100, 0, 0, 0), (0, "put", -300, 95, 30 / 365, 0.25), (1, "call", 200, 52, 60 / 365, 0.3)]
+    book = [op.Position(u, k, q, s, t, v) for u, k, q, s, t, v in rows]
+    ref = tg.tail_greeks(book, spots, 0.02, R, 0.99, vr)
+    got = qn.option_tail_greeks(rows, spots, R, 0.99, rate=0.02, vol_rel=vr)
+    assert abs(got["es"] - ref.es) < 1e-9 and got["tail_days"] == ref.tail_days
+    for k in ("es_spot", "var_spot", "es_vol", "es_qty", "var_qty"):
+        assert np.allclose(got[k], getattr(ref, k), rtol=1e-10, atol=1e-9), k
+    assert abs(got["es_rate"] - ref.es_rate) < 1e-8

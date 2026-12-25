@@ -739,6 +739,23 @@ function OptionsPanel({ input, years, simple }) {
               <td>${money(m.var)}</td><td>${money(m.es)}</td></tr>`)}</tbody>
           </table></div>
           <p class="caption">✓ the method that held up best on option books in Experiment 30${res.vol_factor ? "" : " (the volatility methods need VIX history)"}.</p>
+      ${res.tail ? html`<div class="subhead">What moves this book's bad days</div>
+          <p class="caption">${simple ? `How the average of the worst 1-in-100 days (${money(res.tail.es)}) changes, and which positions it comes from.`
+            : html`Sensitivities of the ${pct(res.confidence, 0)} <${T} k="es">ES<//> (${money(res.tail.es)}, ${res.tail.tail_days} tail days) under the ✓ method, by adjoint algorithmic differentiation: one backward pass for every input, exact for this estimator. Shares of the ES are Euler allocations (q · ∂ES/∂q) and add up to 100%.`}</p>
+          <div class="tailgrid">
+            <div class="scroll" tabIndex="0"><table class="tailtab">
+              <thead><tr><th style=${{ textAlign: "left" }}>If this price rises 1%</th><th>Bad days change by</th></tr></thead>
+              <tbody>${res.greeks.tickers.map((t, j) => html`<tr key=${t}><td style=${{ textAlign: "left" }}>${t}</td>
+                <td class=${res.tail.es_per_1pct[j] > 0 ? "neg" : "pos"}>${res.tail.es_per_1pct[j] >= 0 ? "+" : "−"}${money(Math.abs(res.tail.es_per_1pct[j]))}</td></tr>`)}</tbody>
+            </table></div>
+            <div class="scroll" tabIndex="0"><table class="tailtab">
+              <thead><tr><th style=${{ textAlign: "left" }}>Position</th><th>Share of the bad days</th><th>If its implied vol rises 1 point</th></tr></thead>
+              <tbody>${res.positions.map((p) => html`<tr key=${p.label}><td style=${{ textAlign: "left" }}>${p.label}</td>
+                <td>${pct(p.es_share, 0)}</td>
+                <td>${p.es_per_vol_point == null ? "" : html`<span class=${p.es_per_vol_point > 0 ? "neg" : "pos"}>${p.es_per_vol_point >= 0 ? "+" : "−"}${money(Math.abs(p.es_per_vol_point))}</span>`}</td></tr>`)}</tbody>
+            </table></div>
+          </div>
+          <p class="caption">A negative share is a hedge: that position makes the bad days smaller.</p>` : null}
       <div class="subhead">Positions</div>
       <div class="scroll" tabIndex="0"><table>
         <thead><tr><th style=${{ textAlign: "left" }}>Position</th><th>Value</th><th><${T} k="greek_delta">Delta<//> (shares)</th>${simple ? null : html`<th><${T} k="greek_gamma">Gamma<//> $ per 1% move²</th>`}<th><${T} k="greek_vega">Vega<//> $/pt</th><th><${T} k="greek_theta">Theta<//> $/day</th>${simple ? null : html`<th>Implied vol</th>`}</tr></thead>

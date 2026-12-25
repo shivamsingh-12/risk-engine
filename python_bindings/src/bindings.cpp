@@ -12,6 +12,7 @@
 #include "qre/core/exceptions.hpp"
 #include "qre/pricing/black_scholes.hpp"
 #include "qre/risk/backtest.hpp"
+#include "qre/risk/tail_greeks.hpp"
 
 namespace py = pybind11;
 using qre::risk::BacktestMethod;
@@ -104,4 +105,28 @@ PYBIND11_MODULE(_core, m){
         return out;
     }, py::arg("prices"), py::arg("weights"), py::arg("method"), py::arg("confidence"), py::arg("window"), py::arg("lam"),
        py::arg("n_paths"), py::arg("seed"));
+
+    //Phase 40: VaR/ES sensitivities of an option book by AAD. Positions: (underlying, kind, quantity, strike, expiry, vol)
+    m.def("option_tail_greeks", [](const std::vector<std::tuple<long, std::string, double, double, double, double>>& positions,
+                                   const Eigen::VectorXd& spots, double rate, const Eigen::MatrixXd& returns, double confidence,
+                                   const Eigen::MatrixXd& vol_rel, int horizon_days){
+        namespace o = qre::risk::options;
+        o::Book book;
+        for(const auto& [u, k, q, strike, expiry, vol] : positions){
+            const o::Kind kind = k == "call" ? o::Kind::Call : k == "put" ? o::Kind::Put : k == "stock" ? o::Kind::Stock
+                               : throw py::value_error("kind must be call, put or stock");
+            book.push_back({static_cast<Eigen::Index>(u), kind, q, strike, expiry, vol});
+        }
+        o::TailGreeks g;
+        {
+            py::gil_scoped_release nogil;
+            g = o::tail_greeks(book, spots, rate, returns, confidence, vol_rel, horizon_days);
+        }
+        py::dict out;
+        out["var"] = g.var; out["es"] = g.es; out["tail_days"] = g.tail_days;
+        out["var_spot"] = g.var_spot; out["es_spot"] = g.es_spot; out["var_vol"] = g.var_vol; out["es_vol"] = g.es_vol;
+        out["var_qty"] = g.var_qty; out["es_qty"] = g.es_qty; out["var_rate"] = g.var_rate; out["es_rate"] = g.es_rate;
+        return out;
+    }, py::arg("positions"), py::arg("spots"), py::arg("rate"), py::arg("returns"), py::arg("confidence"),
+       py::arg("vol_rel"), py::arg("horizon_days"));
 }

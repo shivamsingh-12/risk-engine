@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 from qre.risk import options as op
+from qre.risk import tail_greeks
 from qre.risk.ewma import ewma_covariance, ewma_vol_path
 
 WINDOW = 250
@@ -120,12 +121,21 @@ def run_options(dates, tickers, prices, weights, value, rows, vix=None, confiden
                           "theta_day": pg["theta_day"], "vol": None if uv is None else uv[0], "vol_source": None if uv is None else uv[1]})
     methods = [{"key": k, "label": lab, "note": note, **risk[k]} for k, lab, note in METHODS if k in risk]
     best = "fhs_full_vol" if vol_rel is not None else "hist_full"
+    #Phase 40: what moves the bad days, by AAD, under the recommended method's scenarios
+    tg = tail_greeks.tail_greeks(book, spots, 0.0, filtered if vol_rel is not None else R, confidence,
+                                 vol_rel, 1)
+    for k, (pos, row) in enumerate(zip(book, positions)):
+        row["es_share"] = float(pos.quantity * tg.es_qty[k] / tg.es) if tg.es > 0 else 0.0
+        row["es_per_vol_point"] = float(tg.es_vol[k] / 100.0) if pos.kind != "stock" else None
+    tail = {"es": tg.es, "var": tg.var, "tail_days": tg.tail_days, "method": best,
+            "es_per_1pct": [float(tg.es_spot[j] * spots[j] * 0.01) for j in range(len(tickers))],
+            "var_per_1pct": [float(tg.var_spot[j] * spots[j] * 0.01) for j in range(len(tickers))]}
     return {
         "value": g["value"], "spots": dict(zip(tickers, map(float, spots))),
         "greeks": {"tickers": tickers, "delta_shares": g["delta"].tolist(), "dollar_delta": g["dollar_delta"].tolist(),
                    "dollar_gamma_1pct": (g["dollar_gamma"] * 0.5e-4).tolist(), "vega_point": g["vega"].tolist(),
                    "vega_total": g["vega_total"], "theta_day": g["theta_day"]},
-        "positions": positions, "methods": methods, "recommended": best, "confidence": confidence,
+        "positions": positions, "methods": methods, "recommended": best, "confidence": confidence, "tail": tail,
         # the options alone: next to the shares' straight line their shape would not show
         "payoff": {"moves": MOVES, "vol_shifts": VOL_SHIFTS, "scope": "options",
                    "pnl": op.payoff_grid([x for x in book if x.kind != "stock"], spots, 0.0, MOVES, VOL_SHIFTS).tolist()},

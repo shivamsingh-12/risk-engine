@@ -216,3 +216,7 @@ target_link_libraries(streaming_experiment PRIVATE qre Threads::Threads)
 #Experiment 30 (Phase 25): VaR for books with options
 add_executable(options_experiment options/options_experiment.cpp)
 target_link_libraries(options_experiment PRIVATE qre)
+
+#Experiment 45 (Phase 40): VaR/ES sensitivities of an option book, AAD against bumping
+add_executable(tail_greeks_cost tail-greeks/tail_greeks_cost.cpp)
+target_link_libraries(tail_greeks_cost PRIVATE qre)
