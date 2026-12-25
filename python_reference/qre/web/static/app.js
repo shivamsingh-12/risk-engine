@@ -88,6 +88,7 @@ const GLOSSARY = {
   greek_theta: ["Theta", "How much the position gains or loses as one trading day passes, with nothing else changing. Bought options lose value over time; sold options earn it."],
   full_reval: ["Full repricing", "Working out each option's value again in every scenario, instead of approximating the change from its Greeks. Slower, but right for large moves."],
   cornish_fisher: ["Cornish-Fisher", "A correction that bends the normal distribution's quantile for skew and fat tails. It works for mild skew and breaks down for strongly one-sided books such as bought straddles."],
+  liquidity: ["Liquidity", "How easily something can be sold without moving its price. A holding that trades billions of dollars a day can absorb a small sale without noticing; a large sale of something thinly traded pushes the price down while you sell."],
   holding_period: ["Holding period", "How long you keep an investment before selling. Over a day almost anything can happen; over years the ups and downs tend to even out, but not always: some falls took years to recover."],
   safer_part: ["Safer part", "Money in short-term US government bonds (SHY, close to cash that earns interest) or medium-term ones (IEF). Both swing far less than stocks, but they earn less in the long run, and medium-term bonds can fall when interest rates jump, as in 2022."],
   tails: ["Skewness and excess kurtosis", "Skewness below 0: large losses are more common than large gains. Excess kurtosis above 0: extreme days happen more often than a bell curve predicts."],
@@ -2350,6 +2351,30 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       share: { kind: "holds", holds: ro.holds },
       how: `The bad month starts from how much this portfolio swings right now, with the most recent days counting most, and scales it up to a month. We tested that on 18 years of real prices: it was crossed in 5.0% of later months, as a 1-in-20 figure should be. The bars use every start day since ${ro.long_start.slice(0, 4)} (${num(ro.long_years, 0)} years of prices). For each one we checked whether the portfolio was up or down after a month, half a year, a year and three years. Overlapping holds share most of their days, so treat the bars as a rough guide.`,
       tech: `1-in-20 month = 1.645 × EWMA(0.94) daily vol ${pct(ro.month.ewma_daily, 2)} × √21 = ${pct(ro.month.loss_q, 1)} (overlapping 21-day 5% quantile of the window: ${pct(ro.month.hist_q, 1)}; Experiment 42: breach rate 5.0% vs 6.6%, 2008/2020/2022 8.1% vs 15.7%). Holds from ${ro.long_start} to ${ro.long_end}: ${ro.holds.map((h) => `${h.label} ${h.windows} windows (~${h.separate} separate)`).join(", ")}. Deepest fall ${f ? `${pct(f.depth, 1)} ${f.peak} → ${f.trough}` : "none"}.` });
+  }
+
+  //Phase 42: what selling in a hurry would cost
+  const lq = r.liquidity;
+  if (lq && lq.var > 0) {
+    const share = lq.immediate_cost / lq.var;
+    const big = [...lq.holdings].sort((x, y) => y.stake_of_day - x.stake_of_day)[0];
+    const fmtAdv = (x) => (x >= 1e9 ? `$${num(x / 1e9, 1)} billion` : `$${num(x / 1e6, 0)} million`);
+    const stake = (f) => (f < 0.0001 ? "under 0.01%" : pct(f, f < 0.01 ? 2 : 1));
+    //an order of magnitude is what the model knows (Experiment 47): two significant figures
+    const rough = (x) => { const p = Math.pow(10, Math.floor(Math.log10(x)) - 1), y = Math.round(x / p) * p;
+      return y >= 1e9 ? `$${num(y / 1e9, y >= 1e10 ? 0 : 1)} billion` : y >= 1e6 ? `$${num(y / 1e6, 0)} million` : money(y); };
+    cards.push({ key: "sell", title: share < 0.05 ? "Selling in a hurry would cost almost nothing" : share < 0.25 ? "Selling in a hurry would cost a little" : "Selling in a hurry would make a bad day worse",
+      number: lq.immediate_cost, numberClass: share < 0.05 ? "" : "neg", numberNote: `to sell everything, ${pct(share, share < 0.1 ? 1 : 0)} of a bad day`,
+      text: html`Prices give way when you sell, more so the bigger your sale is next to what normally trades. Selling all of this as fast as the market allows would cost about <b>${money(lq.immediate_cost)}</b> in price moves and bid-ask spreads. Your biggest stake, in ${big.ticker}, is ${stake(big.stake_of_day)} of what trades in a day.${" "}
+        ${lq.value_where_10pct ? html`It starts adding a tenth to the bad day at about <b>${rough(lq.value_where_10pct)}</b> invested in this mix${lq.value_where_10pct < r.input.value ? ", which you are above" : ""}.` : null}${" "}
+        ${lq.best_days > 1 ? html`Spreading the sale over about ${lq.best_days} trading days would keep the total smaller.` : null}`,
+      picture: html`<div class="scroll" tabIndex="0"><table class="lqtab">
+        <thead><tr><th style=${{ textAlign: "left" }}>Holding</th><th>Trades a day</th><th>Your stake, of a day</th><th>Cost to sell</th></tr></thead>
+        <tbody>${lq.holdings.map((h) => html`<tr key=${h.ticker}><td style=${{ textAlign: "left" }}>${h.ticker}</td><td>${fmtAdv(h.adv)}</td>
+          <td>${stake(h.stake_of_day)}</td><td>${money(h.cost)}</td></tr>`)}</tbody></table></div>`,
+      terms: ["liquidity", "var"],
+      how: `For each holding we looked at how many dollars of it change hands on a normal day (the middle of the last ${20} trading days, as of ${lq.asof}). Selling moves the price against you by about the holding's daily swing times the square root of your sale's share of a day's trading; that rule has held across markets and decades of trades. We add half the gap between buying and selling prices, and compare the total with a bad day.`,
+      tech: `Square-root impact Y σ_daily √(Q/ADV) Q with Y = 1, at most one ADV a day, plus a 2 bp half-spread; ADV = median daily dollar volume over 20 days to ${lq.asof}; compared with the ${level(lq.confidence)}% normal VaR ${money(lq.var)}; liquidity-adjusted ES ${money(lq.les)} as fast as possible, ${money(lq.les_best)} at the best participation (${pct(lq.best_participation, 0)} of volume, ${lq.best_days} days). Cost ∝ size^1.5, VaR ∝ size: a tenth of the VaR at ${lq.value_where_10pct ? money(lq.value_where_10pct) : "–"} (Experiment 47).` });
   }
 
   //Phase 37: comfort against reward

@@ -217,7 +217,9 @@ def test_options_use_the_vix_and_are_cached(app, monkeypatch):
     out = json.loads(app.options(req))
     assert out["vol_factor"] == "VIX" and out["recommended"] == "fhs_full_vol"
     assert [m["key"] for m in out["methods"]][-3:] == ["hist_full_vol", "fhs_full_vol", "mc_full"]
-    assert out["positions"][1]["vol_source"] == "VIX"
+    # Phase 41: a blank implied vol on SPY comes from the fitted surface, its level moved by the VIX
+    expect = "surface (" if "SPY" in options_app.surfaces() else "VIX"
+    assert out["positions"][1]["vol_source"].startswith(expect) and (expect == "VIX" or "VIX" in out["positions"][1]["vol_source"])
     calls = []
     monkeypatch.setattr(options_app, "run_options", lambda *a, **k: calls.append(1))
     assert json.loads(app.options(req)) == out and not calls               # the same request is answered from the cache

@@ -151,6 +151,13 @@ position's implied volatility rises one point.
 read from the surface at the option's strike and expiry, with the level moved to today's (the VIX for SPY, the EWMA
 volatility otherwise). The source is shown next to each position.
 
+**Selling in a hurry (Phase 42)**
+
+A story card shows what selling the whole portfolio as fast as the market allows would cost (square-root impact on
+each holding's daily dollar volume, `qre.risk.liquidity`), as a share of a bad day, and the amount at which liquidity
+would add a tenth to it. `data/liquidity.json` holds the daily dollar volumes; `tools/update_prices.py` rewrites it
+each evening from the same download as the prices.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

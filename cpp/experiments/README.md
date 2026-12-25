@@ -52,5 +52,6 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 44 | Can a CI gate catch slowdowns on a shared machine without crying wolf? | perf-gate | python |
 | 45 | What moves an option book's bad days, by AAD, and does hedging the tail beat delta? | tail-greeks | cpp, py |
 | 46 | How well does an SVI surface fit real option chains, and does it matter for risk? | vol-surface | cpp, py |
+| 47 | When does liquidity matter for a portfolio's bad day, and how sure can we be? | python_reference/experiments/liquidity | py |
 
 Every experiment is its own executable, built into `build/experiments/`. Run one from the repo root and it rewrites its `results/` folder. `docs/research_questions.md` lists the question each one asks and the short answer.

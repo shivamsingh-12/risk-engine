@@ -1,0 +1,13 @@
+portfolio,model,size_10pct
+six large stocks,"square root, Y=0.5",712069990.5585208
+six large stocks,"square root, Y=1",178017497.6396302
+six large stocks,"square root, Y=1.5",79118887.83983563
+six large stocks,"linear, Y=1",1521032166.0102072
+four thinner names,"square root, Y=0.5",181151273.7582749
+four thinner names,"square root, Y=1",45287818.43956873
+four thinner names,"square root, Y=1.5",20127919.30647499
+four thinner names,"linear, Y=1",222756418.27477682
+SPY,"square root, Y=0.5",6428772456.079697
+SPY,"square root, Y=1",1607193114.0199242
+SPY,"square root, Y=1.5",714308050.675522
+SPY,"linear, Y=1",6908653395.969742

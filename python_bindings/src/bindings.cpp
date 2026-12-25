@@ -12,6 +12,7 @@
 #include "qre/core/exceptions.hpp"
 #include "qre/pricing/black_scholes.hpp"
 #include "qre/risk/backtest.hpp"
+#include "qre/risk/liquidity.hpp"
 #include "qre/risk/tail_greeks.hpp"
 
 namespace py = pybind11;
@@ -129,4 +130,26 @@ PYBIND11_MODULE(_core, m){
         return out;
     }, py::arg("positions"), py::arg("spots"), py::arg("rate"), py::arg("returns"), py::arg("confidence"),
        py::arg("vol_rel"), py::arg("horizon_days"));
+
+    //Phase 42: liquidity-adjusted VaR and ES
+    m.def("liquidity_risk", [](const Eigen::VectorXd& values, const Eigen::VectorXd& adv, const Eigen::MatrixXd& cov,
+                               double confidence, double y, double half_spread, const std::vector<double>& participations){
+        const auto r = qre::risk::liquidity::liquidity_risk(values, adv, cov, confidence, y, half_spread, participations);
+        py::dict out;
+        out["var"] = r.var; out["es"] = r.es; out["immediate_cost"] = r.immediate_cost;
+        out["lvar_immediate"] = r.lvar_immediate; out["les_immediate"] = r.les_immediate;
+        out["best_participation"] = r.best_participation; out["best_days"] = r.best_days;
+        out["lvar_best"] = r.lvar_best; out["les_best"] = r.les_best; out["cost_best"] = r.cost_best;
+        out["cost_by_position"] = r.cost_by_position;
+        py::list table;
+        for(const auto& row : r.table){
+            py::dict d;
+            d["participation"] = row.participation; d["days"] = row.days; d["cost"] = row.cost;
+            d["var"] = row.var; d["es"] = row.es; d["lvar"] = row.lvar; d["les"] = row.les;
+            table.append(d);
+        }
+        out["table"] = table;
+        return out;
+    }, py::arg("values"), py::arg("adv"), py::arg("cov"), py::arg("confidence"), py::arg("y"), py::arg("half_spread"),
+       py::arg("participations"));
 }

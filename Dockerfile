@@ -39,6 +39,8 @@ COPY data/market_data/long_history_close.csv data/market_data/
 COPY data/ledger data/ledger
 #Phase 41: the fitted implied-volatility surfaces (tools/fit_surfaces.py)
 COPY data/surfaces data/surfaces
+#Phase 42: each ticker's daily dollar volume (refreshed with the prices)
+COPY data/liquidity.json data/
 COPY python_reference/qre python_reference/qre
 # The screenshot reader (Phase 30): pinned npm packages, checked against their sha512 hashes; ~15 MB, kept out of git.
 COPY tools/fetch_ocr.py tools/

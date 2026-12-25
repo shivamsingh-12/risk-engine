@@ -560,3 +560,6 @@ header { flex-wrap: wrap; }
 .tailgrid { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .tailgrid > .scroll:first-child { max-width: 440px; }
 .tailtab td.neg, .tailtab .neg { color: var(--bad); } .tailtab td.pos, .tailtab .pos { color: var(--good); }
+
+/* Phase 42: selling in a hurry */
+.lqtab td, .lqtab th { font-variant-numeric: tabular-nums; }

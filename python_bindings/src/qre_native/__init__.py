@@ -16,7 +16,7 @@ import numpy as np
 from . import _core
 
 __version__ = _core.__version__
-__all__ = ["METHODS", "var_es", "rolling_backtest", "black_scholes", "option_tail_greeks", "__version__"]
+__all__ = ["METHODS", "var_es", "rolling_backtest", "black_scholes", "option_tail_greeks", "liquidity_risk", "__version__"]
 
 METHODS = ("historical", "parametric", "monte_carlo", "ewma", "fhs", "garch", "fhs_garch", "garch_t", "garch_evt")
 
@@ -69,3 +69,11 @@ def option_tail_greeks(positions, spots, returns, confidence=0.99, rate=0.0, vol
     vr = np.zeros((0, 0)) if vol_rel is None else np.ascontiguousarray(vol_rel, dtype=np.float64).reshape(R.shape[0], -1)
     return _core.option_tail_greeks(rows, np.ascontiguousarray(spots, dtype=np.float64), float(rate), R, float(confidence),
                                     vr, int(horizon_days))
+
+
+def liquidity_risk(values, adv, cov, confidence=0.99, y=1.0, half_spread=0.0002,
+                   participations=(0.01, 0.02, 0.05, 0.10, 0.20, 0.30, 0.50, 1.00)):
+    """Liquidity-adjusted VaR and ES (Phase 42): dollars per position, daily dollar volumes, daily covariance."""
+    return _core.liquidity_risk(np.ascontiguousarray(values, dtype=np.float64), np.ascontiguousarray(adv, dtype=np.float64),
+                                np.atleast_2d(np.ascontiguousarray(cov, dtype=np.float64)), float(confidence), float(y),
+                                float(half_spread), [float(p) for p in participations])
