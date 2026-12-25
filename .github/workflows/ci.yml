@@ -162,6 +162,22 @@ jobs:
           path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
 
+  #The risk story's stylesheet (Tailwind, prefix tw-) and fonts are built by deploy/tailwind and committed, so the app
+  #and its image need no Node; this rebuilds them with the pinned versions and fails if the committed files are stale
+  story-css:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Rebuild and compare
+        run: |
+          cd deploy/tailwind
+          npm ci --no-audit --no-fund
+          ./build.sh
+          git diff --exit-code -- ../../python_reference/qre/web/static/story.css ../../python_reference/qre/web/static/vendor/fonts
+
   #Phase 26: accounts, jobs and queues against real Postgres and Redis (the other jobs use SQLite and memory)
   backend:
     runs-on: ubuntu-latest
