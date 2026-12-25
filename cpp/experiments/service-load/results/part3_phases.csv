@@ -1,0 +1,7 @@
+rows,body_kb,numbers,parse_ms,validate_ms,compute_ms,client_total_ms
+250,13.4,from_chars,0.147,0.025,0.32,1.03
+250,13.4,strtod (before),0.326,0.027,0.342,1.192
+1000,52.7,from_chars,0.538,0.073,0.752,2.228
+1000,52.7,strtod (before),1.144,0.075,0.808,2.649
+4000,210.6,from_chars,1.951,0.255,2.578,5.931
+4000,210.6,strtod (before),3.5,0.235,2.233,7.216

@@ -2,7 +2,7 @@
 //
 //  qre_serve [--host 127.0.0.1] [--port 8090] [--threads N] [--max-connections 256] [--cache-mb 64]
 //            [--max-body-kb 1024] [--idle-timeout-ms 5000] [--no-access-log]
-//            [--dispatch request|connection] [--no-raw-key] [--slow-numbers]      (the last three: Experiment 32)
+//            [--dispatch request|connection] [--linger-us N] [--no-raw-key] [--slow-numbers]   (the last four: Experiment 32)
 //
 //Routes, limits and errors: include/qre/service/service.hpp and GET /openapi.json. Logs one JSON line per request
 //on stderr (with the W3C trace id). SIGTERM or SIGINT drain: requests in progress finish, then it exits 0.
@@ -19,7 +19,7 @@ namespace{
     [[noreturn]] void usage(const char* msg){
         std::fprintf(stderr, "qre_serve: %s\nusage: qre_serve [--host H] [--port P] [--threads N] [--max-connections N] [--cache-mb N]\n"
                              "                 [--max-body-kb N] [--idle-timeout-ms N] [--no-access-log]\n"
-                             "                 [--dispatch request|connection] [--no-raw-key] [--slow-numbers]\n", msg);
+                             "                 [--dispatch request|connection] [--linger-us N] [--no-raw-key] [--slow-numbers]\n", msg);
         std::exit(2);
     }
     long number(const char* flag, const char* v, long lo, long hi){
@@ -52,6 +52,7 @@ int main(int argc, char** argv){
             else if(d == "connection") cfg.dispatch = qre::service::http::Dispatch::Connection;
             else usage("--dispatch must be request or connection");
         }
+        else if(a == "--linger-us") cfg.linger_us = static_cast<int>(number("--linger-us", next(), 0, 100'000));
         else if(a == "--no-raw-key") opt.raw_key = false;
         else if(a == "--slow-numbers") opt.json.fast_numbers = false;
         else if(a == "-h" || a == "--help") usage("the risk engine over HTTP");

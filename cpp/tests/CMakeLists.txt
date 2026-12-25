@@ -39,6 +39,9 @@ add_executable(qre_tests
     test_hmm.cpp
     test_factors.cpp
     test_dependence.cpp
+    test_tail_greeks.cpp
+    test_svi.cpp
+    test_liquidity.cpp
 )
 find_package(Threads REQUIRED)
 target_link_libraries(qre_tests PRIVATE qre qre_warnings GTest::gtest_main Threads::Threads)

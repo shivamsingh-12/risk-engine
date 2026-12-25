@@ -37,6 +37,7 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 29 | Does the redesign get a visitor to the answer, and explain it? | usability | js |
 | 30 | Which VaR method can be trusted for a book with options? | options | cpp |
 | 31 | Do background jobs survive workers that crash? | job-durability | py |
+| 32 | Where does the risk service spend its time under load, and what does each fix buy? | service-load | cpp, py |
 | 33 | Does telling the results as a story show less at once, without leaving anything out? | guided-flow | js |
 | 34 | Can a first-time visitor see their first number in under a minute? | pitch-check | js |
 | 35 | Can people bring their holdings in instead of typing them? | import-check | js |
@@ -49,5 +50,8 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 42 | Which 1-in-20 month is honest out of sample, and how much history do the holding-period figures need? | riding-it-out | python |
 | 43 | Do shared cards keep amounts private, reopen the same story and draw fast enough? | sharing | js |
 | 44 | Can a CI gate catch slowdowns on a shared machine without crying wolf? | perf-gate | python |
+| 45 | What moves an option book's bad days, by AAD, and does hedging the tail beat delta? | tail-greeks | cpp, py |
+| 46 | How well does an SVI surface fit real option chains, and does it matter for risk? | vol-surface | cpp, py |
+| 47 | When does liquidity matter for a portfolio's bad day, and how sure can we be? | python_reference/experiments/liquidity | py |
 
 Every experiment is its own executable, built into `build/experiments/`. Run one from the repo root and it rewrites its `results/` folder. `docs/research_questions.md` lists the question each one asks and the short answer.

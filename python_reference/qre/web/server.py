@@ -39,6 +39,7 @@ import numpy as np
 from qre.web import analytics, data, runner, tickers
 from qre.web import backend as backend_mod
 from qre.web import optimize as optimize_app
+from qre.web import liquidity_app
 from qre.web import options_app
 from qre.web import streaming
 from qre.web import stress as stress_app
@@ -312,6 +313,8 @@ class App:
         t2 = time.perf_counter()
         stats = analytics.analyze(dates, tickers, prices, weights,
                                   long=self._long_value(source, tickers, weights, dates, years))
+        p_arr = np.asarray(prices, float)
+        liquidity = liquidity_app.for_portfolio(tickers, weights, value, p_arr[1:] / p_arr[:-1] - 1.0)
         t3 = time.perf_counter()
         last = np.asarray(prices[-1]) / np.asarray(prices[-2]) - 1.0
         latest = {"date": dates[-1], "previous": dates[-2], "return": float(np.dot(weights, last)),
@@ -322,7 +325,7 @@ class App:
                       "combination": combination, "models": mset, "source": source, "years": years, "live": live},
             "data": {"start": dates[0], "end": dates[-1], "rows": len(dates), "cached": cached, "notes": notes},
             "latest": latest, "live": live_info,
-            "risk": risk, "analytics": stats,
+            "risk": risk, "analytics": stats, "liquidity": liquidity,
             "timing_s": {"data": t1 - t0, "engine": t2 - t1, "analytics": t3 - t2},
         })
 

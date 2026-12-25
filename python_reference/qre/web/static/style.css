@@ -555,3 +555,11 @@ header { flex-wrap: wrap; }
 .sharelink { width: 100%; font-size: 13px; }
 .share .caption { margin: 0; }
 .modal:has(.share) { width: min(680px, calc(100% - 24px)); }
+
+/* Phase 40: what moves an option book's bad days */
+.tailgrid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.tailgrid > .scroll:first-child { max-width: 440px; }
+.tailtab td.neg, .tailtab .neg { color: var(--bad); } .tailtab td.pos, .tailtab .pos { color: var(--good); }
+
+/* Phase 42: selling in a hurry */
+.lqtab td, .lqtab th { font-variant-numeric: tabular-nums; }

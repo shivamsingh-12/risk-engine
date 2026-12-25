@@ -7,7 +7,7 @@
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
 // recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the factor
 // breakdown (Phase 34), the link network (Phase 35), the playable
-// explainers (Phase 36), riding out a bad month, the comfort slider and watching a portfolio (Phase 37), sharing a card as a picture and a link and a swipe that follows the finger (Phase 38), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// explainers (Phase 36), riding out a bad month, the comfort slider and watching a portfolio (Phase 37), sharing a card as a picture and a link and a swipe that follows the finger (Phase 38), what selling in a hurry costs (Phase 42), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -453,6 +453,22 @@ await check("a swipe turns the card, but not on a slider", async () => {
   must(a === "2" && b === "1", `swipes went to ${a}, then ${b}`);
   must(c0 === c1, `a swipe on the slider turned the card (${c0} → ${c1})`);
   return `left → card ${a}, right → card ${b}, slider keeps card ${c1}`;
+});
+
+// Phase 42: what selling in a hurry would cost, from each holding's daily dollar volume
+await check("selling in a hurry: cost, stakes and where it starts to matter", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: /^Selling in a hurry/ }).click();
+  const rows = await page.locator(".lqtab tbody tr").count();
+  must(rows >= 2, `${rows} holdings in the table`);
+  const text = await page.locator(".card .story-text").innerText();
+  must(/starts adding a tenth to the bad day at about \$[\d,]+/.test(text), `text: ${text.slice(0, 160)}`);
+  const n = Number((await page.locator(".card .big span").first().innerText()).replace(/[^0-9]/g, ""));
+  must(n > 0 && n < 1000, `cost $${n} for the example's amount`);
+  const note = await axe(page, "liquidity");
+  return `${await page.locator(".card h2").innerText()}: $${n}; ${note}`;
 });
 
 // Phase 33: the track record opens from the header: the live record's check and the 20-year replay

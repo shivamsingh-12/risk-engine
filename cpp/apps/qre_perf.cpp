@@ -28,6 +28,15 @@
 #include "qre/risk/dependence.hpp"
 #include "qre/risk/factors.hpp"
 #include "qre/risk/garch.hpp"
+//a case for a newer header is left out when the gate builds this file against an older base branch
+#if __has_include("qre/risk/tail_greeks.hpp")
+#include "qre/risk/tail_greeks.hpp"
+#define QRE_PERF_TAIL_GREEKS 1
+#endif
+#if __has_include("qre/models/svi.hpp")
+#include "qre/models/svi.hpp"
+#define QRE_PERF_SVI 1
+#endif
 
 using namespace qre;
 
@@ -143,6 +152,54 @@ namespace{
                     return std::vector<double>{sum};
                 });
             }});
+#ifdef QRE_PERF_TAIL_GREEKS
+        c.push_back({"tail_greeks", "VaR/ES sensitivities of a 50-position option book by AAD, 1,000 scenarios with implied-vol moves",
+            []{
+                auto R = std::make_shared<Eigen::MatrixXd>(returns(1000, 5, 8));
+                auto vr = std::make_shared<Eigen::MatrixXd>((-2.0 * R->col(0)).array().exp().matrix());
+                auto book = std::make_shared<risk::options::Book>();
+                Eigen::VectorXd spots(5);
+                spots << 100, 50, 250, 30, 600;
+                for(int k = 0; k < 50; ++k){
+                    const Eigen::Index j = k % 5;
+                    if(k < 5) book->push_back({j, risk::options::Kind::Stock, 100.0});
+                    else book->push_back({j, k % 2 ? risk::options::Kind::Call : risk::options::Kind::Put, (k % 3 ? 100.0 : -200.0),
+                                          spots(j) * (0.9 + 0.004 * k), (20.0 + 6.0 * k) / 365.0, 0.15 + 0.004 * k});
+                }
+                auto sp = std::make_shared<Eigen::VectorXd>(spots);
+                return std::function<std::vector<double>()>([R, vr, book, sp]{
+                    const auto g = risk::options::tail_greeks(*book, *sp, 0.01, *R, 0.99, *vr, 1);
+                    return std::vector<double>{g.es, g.var, g.es_spot.sum(), g.es_vol.sum(), g.es_rate};
+                });
+            }});
+#endif
+#ifdef QRE_PERF_SVI
+        c.push_back({"svi_surface", "implied-volatility surface: 12 SVI slices of 60 noisy quotes, each tied to the one before",
+            []{
+                auto in = std::make_shared<std::vector<std::pair<Eigen::VectorXd, Eigen::VectorXd>>>();
+                Rng rng(9);
+                std::normal_distribution<double> z(0.0, 1e-4);
+                for(int e = 0; e < 12; ++e){
+                    const double T = 0.05 + 0.15 * e;
+                    const models::svi::Params p{0.002 + 0.02 * T, 0.05 + 0.04 * T, -0.7 + 0.02 * e, 0.01, 0.08 + 0.02 * e};
+                    Eigen::VectorXd k(60), w(60);
+                    for(int i = 0; i < 60; ++i){ k(i) = -0.6 + 0.017 * i; w(i) = p.w(k(i)) + z(rng.engine()); }
+                    in->push_back({k, w});
+                }
+                return std::function<std::vector<double>()>([in]{
+                    models::svi::Params prev;
+                    const models::svi::Params* pp = nullptr;
+                    double sum = 0.0;
+                    for(const auto& [k, w] : *in){
+                        const auto f = models::svi::fit(k, w, Eigen::VectorXd(), pp);
+                        sum += f.p.w(0.0);
+                        prev = f.p;
+                        pp = &prev;
+                    }
+                    return std::vector<double>{sum, prev.rho, prev.s};
+                });
+            }});
+#endif
         c.push_back({"engine_ci", "the production run of configs/ci_smoke.conf on one thread (8 models, backtests, regimes, factors, dependence)",
             []{
                 auto cfg = std::make_shared<engine::RunConfig>(engine::load_config("configs/ci_smoke.conf"));

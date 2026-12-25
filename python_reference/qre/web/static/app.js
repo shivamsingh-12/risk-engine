@@ -88,6 +88,7 @@ const GLOSSARY = {
   greek_theta: ["Theta", "How much the position gains or loses as one trading day passes, with nothing else changing. Bought options lose value over time; sold options earn it."],
   full_reval: ["Full repricing", "Working out each option's value again in every scenario, instead of approximating the change from its Greeks. Slower, but right for large moves."],
   cornish_fisher: ["Cornish-Fisher", "A correction that bends the normal distribution's quantile for skew and fat tails. It works for mild skew and breaks down for strongly one-sided books such as bought straddles."],
+  liquidity: ["Liquidity", "How easily something can be sold without moving its price. A holding that trades billions of dollars a day can absorb a small sale without noticing; a large sale of something thinly traded pushes the price down while you sell."],
   holding_period: ["Holding period", "How long you keep an investment before selling. Over a day almost anything can happen; over years the ups and downs tend to even out, but not always: some falls took years to recover."],
   safer_part: ["Safer part", "Money in short-term US government bonds (SHY, close to cash that earns interest) or medium-term ones (IEF). Both swing far less than stocks, but they earn less in the long run, and medium-term bonds can fall when interest rates jump, as in 2022."],
   tails: ["Skewness and excess kurtosis", "Skewness below 0: large losses are more common than large gains. Excess kurtosis above 0: extreme days happen more often than a bell curve predicts."],
@@ -697,7 +698,7 @@ function OptionsPanel({ input, years, simple }) {
   return html`<div class="panel">
     <h3>Add <${T} k="option">options<//> to this portfolio</h3>
     <p class="caption">${simple ? "Add bought or sold calls and puts on your holdings, then see how they change what the portfolio could lose. Positive contracts are bought, negative are sold; each contract covers 100 shares."
-      : html`Options on the holdings, on top of the shares. Positive contracts are long, negative short; one contract = 100 shares. Priced by Black-Scholes with no dividends and a zero rate. Blank <${T} k="implied_vol">implied volatility<//> uses the VIX for SPY and the holding's EWMA volatility otherwise (Phase 26 will read it from option prices).`}</p>
+      : html`Options on the holdings, on top of the shares. Positive contracts are long, negative short; one contract = 100 shares. Priced by Black-Scholes with no dividends and a zero rate. Blank <${T} k="implied_vol">implied volatility<//> is read from the market's implied-volatility surface for SPY, QQQ and AAPL, and is the holding's EWMA volatility otherwise (the VIX for SPY when the surface's date is not in the data).`}</p>
     <div class="inline" style=${{ gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
       ${Object.entries(OPTION_PRESETS).map(([k, pr]) => html`<button key=${k} type="button" class="secondary small" onClick=${() => setRows(pr.rows(input.tickers))}>${pr.label}</button>`)}
     </div>
@@ -739,6 +740,32 @@ function OptionsPanel({ input, years, simple }) {
               <td>${money(m.var)}</td><td>${money(m.es)}</td></tr>`)}</tbody>
           </table></div>
           <p class="caption">✓ the method that held up best on option books in Experiment 30${res.vol_factor ? "" : " (the volatility methods need VIX history)"}.</p>
+      ${res.tail ? html`<div class="subhead">What moves this book's bad days</div>
+          <p class="caption">${simple ? `How the average of the worst 1-in-100 days (${money(res.tail.es)}) changes, and which positions it comes from.`
+            : html`Sensitivities of the ${pct(res.confidence, 0)} <${T} k="es">ES<//> (${money(res.tail.es)}, ${res.tail.tail_days} tail days) under the ✓ method, by adjoint algorithmic differentiation: one backward pass for every input, exact for this estimator. Shares of the ES are Euler allocations (q · ∂ES/∂q) and add up to 100%.`}</p>
+          <div class="tailgrid">
+            <div class="scroll" tabIndex="0"><table class="tailtab">
+              <thead><tr><th style=${{ textAlign: "left" }}>If this price rises 1%</th><th>Bad days change by</th></tr></thead>
+              <tbody>${res.greeks.tickers.map((t, j) => html`<tr key=${t}><td style=${{ textAlign: "left" }}>${t}</td>
+                <td class=${res.tail.es_per_1pct[j] > 0 ? "neg" : "pos"}>${res.tail.es_per_1pct[j] >= 0 ? "+" : "−"}${money(Math.abs(res.tail.es_per_1pct[j]))}</td></tr>`)}</tbody>
+            </table></div>
+            <div class="scroll" tabIndex="0"><table class="tailtab">
+              <thead><tr><th style=${{ textAlign: "left" }}>Position</th><th>Share of the bad days</th><th>If its implied vol rises 1 point</th></tr></thead>
+              <tbody>${res.positions.map((p) => html`<tr key=${p.label}><td style=${{ textAlign: "left" }}>${p.label}</td>
+                <td>${pct(p.es_share, 0)}</td>
+                <td>${p.es_per_vol_point == null ? "" : html`<span class=${p.es_per_vol_point > 0 ? "neg" : "pos"}>${p.es_per_vol_point >= 0 ? "+" : "−"}${money(Math.abs(p.es_per_vol_point))}</span>`}</td></tr>`)}</tbody>
+            </table></div>
+          </div>
+          <p class="caption">A negative share is a hedge: that position makes the bad days smaller.</p>` : null}
+      ${res.smiles && res.smiles.length ? html`<div class="subhead">The market's implied volatility, by strike</div>
+        <p class="caption">${simple ? `Options further below today's price cost more, in volatility terms: the market pays up for protection against falls. Blank implied vols for ${res.smiles.map((x) => x.ticker).join(", ")} are read from these curves.`
+          : html`From ${res.smiles.map((x) => x.ticker).join(", ")} option prices on ${res.smiles[0].asof}: an <${T} k="implied_vol">implied-volatility<//> surface fitted by SVI (Experiment 46), its smile kept and its level moved to today's (${res.smiles.map((x) => `${x.ticker} ×${num(x.level, 2)} by the ${x.level_by}`).join(", ")}). Blank implied vols for these underlyings come from it.`}</p>
+        ${res.smiles.map((sm) => html`<div key=${sm.ticker}>
+          ${res.smiles.length > 1 ? html`<p class="caption" style=${{ margin: "6px 0 0" }}><b>${sm.ticker}</b></p>` : null}
+          <${LineChart} dates=${sm.moneyness.map((m) => Math.round(100 * m) + "%")} xLabel=${(d) => d} width=${1100} height=${200}
+            series=${sm.days.map((d, k) => ({ name: `${d} days`, color: css(["--s1", "--s2", "--s3"][k]), values: sm.vols[k].map((v) => 100 * v) }))}
+            yFormat=${(t) => t.toFixed(0) + "%"} />
+        </div>`)}` : null}
       <div class="subhead">Positions</div>
       <div class="scroll" tabIndex="0"><table>
         <thead><tr><th style=${{ textAlign: "left" }}>Position</th><th>Value</th><th><${T} k="greek_delta">Delta<//> (shares)</th>${simple ? null : html`<th><${T} k="greek_gamma">Gamma<//> $ per 1% move²</th>`}<th><${T} k="greek_vega">Vega<//> $/pt</th><th><${T} k="greek_theta">Theta<//> $/day</th>${simple ? null : html`<th>Implied vol</th>`}</tr></thead>
@@ -2324,6 +2351,30 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       share: { kind: "holds", holds: ro.holds },
       how: `The bad month starts from how much this portfolio swings right now, with the most recent days counting most, and scales it up to a month. We tested that on 18 years of real prices: it was crossed in 5.0% of later months, as a 1-in-20 figure should be. The bars use every start day since ${ro.long_start.slice(0, 4)} (${num(ro.long_years, 0)} years of prices). For each one we checked whether the portfolio was up or down after a month, half a year, a year and three years. Overlapping holds share most of their days, so treat the bars as a rough guide.`,
       tech: `1-in-20 month = 1.645 × EWMA(0.94) daily vol ${pct(ro.month.ewma_daily, 2)} × √21 = ${pct(ro.month.loss_q, 1)} (overlapping 21-day 5% quantile of the window: ${pct(ro.month.hist_q, 1)}; Experiment 42: breach rate 5.0% vs 6.6%, 2008/2020/2022 8.1% vs 15.7%). Holds from ${ro.long_start} to ${ro.long_end}: ${ro.holds.map((h) => `${h.label} ${h.windows} windows (~${h.separate} separate)`).join(", ")}. Deepest fall ${f ? `${pct(f.depth, 1)} ${f.peak} → ${f.trough}` : "none"}.` });
+  }
+
+  //Phase 42: what selling in a hurry would cost
+  const lq = r.liquidity;
+  if (lq && lq.var > 0) {
+    const share = lq.immediate_cost / lq.var;
+    const big = [...lq.holdings].sort((x, y) => y.stake_of_day - x.stake_of_day)[0];
+    const fmtAdv = (x) => (x >= 1e9 ? `$${num(x / 1e9, 1)} billion` : `$${num(x / 1e6, 0)} million`);
+    const stake = (f) => (f < 0.0001 ? "under 0.01%" : pct(f, f < 0.01 ? 2 : 1));
+    //an order of magnitude is what the model knows (Experiment 47): two significant figures
+    const rough = (x) => { const p = Math.pow(10, Math.floor(Math.log10(x)) - 1), y = Math.round(x / p) * p;
+      return y >= 1e9 ? `$${num(y / 1e9, y >= 1e10 ? 0 : 1)} billion` : y >= 1e6 ? `$${num(y / 1e6, 0)} million` : money(y); };
+    cards.push({ key: "sell", title: share < 0.05 ? "Selling in a hurry would cost almost nothing" : share < 0.25 ? "Selling in a hurry would cost a little" : "Selling in a hurry would make a bad day worse",
+      number: lq.immediate_cost, numberClass: share < 0.05 ? "" : "neg", numberNote: `to sell everything, ${pct(share, share < 0.1 ? 1 : 0)} of a bad day`,
+      text: html`Prices give way when you sell, more so the bigger your sale is next to what normally trades. Selling all of this as fast as the market allows would cost about <b>${money(lq.immediate_cost)}</b> in price moves and bid-ask spreads. Your biggest stake, in ${big.ticker}, is ${stake(big.stake_of_day)} of what trades in a day.${" "}
+        ${lq.value_where_10pct ? html`It starts adding a tenth to the bad day at about <b>${rough(lq.value_where_10pct)}</b> invested in this mix${lq.value_where_10pct < r.input.value ? ", which you are above" : ""}.` : null}${" "}
+        ${lq.best_days > 1 ? html`Spreading the sale over about ${lq.best_days} trading days would keep the total smaller.` : null}`,
+      picture: html`<div class="scroll" tabIndex="0"><table class="lqtab">
+        <thead><tr><th style=${{ textAlign: "left" }}>Holding</th><th>Trades a day</th><th>Your stake, of a day</th><th>Cost to sell</th></tr></thead>
+        <tbody>${lq.holdings.map((h) => html`<tr key=${h.ticker}><td style=${{ textAlign: "left" }}>${h.ticker}</td><td>${fmtAdv(h.adv)}</td>
+          <td>${stake(h.stake_of_day)}</td><td>${money(h.cost)}</td></tr>`)}</tbody></table></div>`,
+      terms: ["liquidity", "var"],
+      how: `For each holding we looked at how many dollars of it change hands on a normal day (the middle of the last ${20} trading days, as of ${lq.asof}). Selling moves the price against you by about the holding's daily swing times the square root of your sale's share of a day's trading; that rule has held across markets and decades of trades. We add half the gap between buying and selling prices, and compare the total with a bad day.`,
+      tech: `Square-root impact Y σ_daily √(Q/ADV) Q with Y = 1, at most one ADV a day, plus a 2 bp half-spread; ADV = median daily dollar volume over 20 days to ${lq.asof}; compared with the ${level(lq.confidence)}% normal VaR ${money(lq.var)}; liquidity-adjusted ES ${money(lq.les)} as fast as possible, ${money(lq.les_best)} at the best participation (${pct(lq.best_participation, 0)} of volume, ${lq.best_days} days). Cost ∝ size^1.5, VaR ∝ size: a tenth of the VaR at ${lq.value_where_10pct ? money(lq.value_where_10pct) : "–"} (Experiment 47).` });
   }
 
   //Phase 37: comfort against reward

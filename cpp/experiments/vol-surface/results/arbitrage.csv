@@ -1,0 +1,7 @@
+ticker,fit,slices,butterfly_points,calendar_points,grid_points,worst_calendar_vol_pts
+SPY,penalized,25,0,39,1025,5.19871369116246
+SPY,free,25,3,42,1025,8.551644682128895
+QQQ,penalized,22,0,5,902,4.611532066185986
+QQQ,free,22,0,9,902,7.449220777823889
+AAPL,penalized,21,0,2,861,0.06348342711099131
+AAPL,free,21,0,13,861,0.5781789192969289

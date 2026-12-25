@@ -114,7 +114,10 @@ def test_the_update_script_appends_only_finished_days(tmp_path, monkeypatch):
     path = tmp_path / "prices.csv"
     path.write_text("date," + ",".join(TICKERS) + "\n" + "\n".join(up.format_row(d, v) for d, v in zip(dates[:26], p[:26])) + "\n")
     monkeypatch.setattr(tool, "PATH", str(path))
-    monkeypatch.setattr(tool, "download", lambda tickers, start: (dates[15:], list(TICKERS), p[15:]))
+    vol = np.full_like(p, 1e6)
+    monkeypatch.setattr(tool, "download", lambda tickers, start: (dates[5:], list(TICKERS), p[5:], vol[5:]))
+    liq = tmp_path / "liquidity.json"
+    monkeypatch.setattr(tool, "LIQUIDITY", str(liq))
     out = tmp_path / "out"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setattr("sys.argv", ["update_prices.py"])
@@ -124,6 +127,9 @@ def test_the_update_script_appends_only_finished_days(tmp_path, monkeypatch):
         else dates[-2]                                  # the row dated today counts only after the close
     assert got.dates[-1] <= expect_last and got.dates[:26] == dates[:26]
     assert f"last={got.dates[-1]}" in out.read_text() and "updated=true" in out.read_text()
+    import json
+    j = json.loads(liq.read_text())                     # Phase 42: daily dollar volumes from the same download
+    assert set(j["adv_usd"]) == {"AAA", "SPY"} and j["window"] == 20     # not NEW (no prices yet) or the VIX index
     assert tool.main() == 0 and "updated=false" in out.read_text().splitlines()[-2]
 
 

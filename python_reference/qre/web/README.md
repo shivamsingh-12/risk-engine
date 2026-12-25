@@ -137,6 +137,27 @@ a download, and a link (`?story=...`: holdings, caution, card, and the amount on
 story at that card. Amounts are hidden by default: figures become shares of the portfolio. Swiping between cards
 follows the finger and ignores touches that start on sliders, buttons and charts.
 
+**What moves an option book's bad days (Phase 40)**
+
+The options tab adds the sensitivities of the book's ES under the recommended method, computed by AAD
+(`qre.risk.tail_greeks`, C++ `risk/tail_greeks.hpp`): how much the bad days change if each underlying rises 1%,
+each position's share of them (an Euler allocation that adds up to 100%; negative means a hedge), and the change if a
+position's implied volatility rises one point.
+
+**The volatility surface (Phase 41)**
+
+`data/surfaces/*.json` holds SVI surfaces fitted to the SPY, QQQ and AAPL option chains (`tools/fit_surfaces.py`,
+`qre.models.surface`). The options tab draws their smiles, and a blank implied volatility on one of those underlyings is
+read from the surface at the option's strike and expiry, with the level moved to today's (the VIX for SPY, the EWMA
+volatility otherwise). The source is shown next to each position.
+
+**Selling in a hurry (Phase 42)**
+
+A story card shows what selling the whole portfolio as fast as the market allows would cost (square-root impact on
+each holding's daily dollar volume, `qre.risk.liquidity`), as a share of a bad day, and the amount at which liquidity
+would add a tenth to it. `data/liquidity.json` holds the daily dollar volumes; `tools/update_prices.py` rewrites it
+each evening from the same download as the prices.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

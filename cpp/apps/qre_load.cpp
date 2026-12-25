@@ -8,11 +8,14 @@
 //browsers and connection pools hold sockets open. --vary-seed appends a different "seed" to every JSON body, so no
 //two requests are the same and none is answered from the cache. Prints one JSON line: requests, errors, throughput
 //and latency percentiles (from the first byte sent to the last byte received), measured after the warm-up.
+//Every wait for an answer ends shortly after the measured window: a request that started in the window and got no
+//answer by then is counted as "timed_out" (a client starved by the server), and the run ends on time.
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <atomic>
 #include <csignal>
@@ -125,7 +128,15 @@ int main(int argc, char** argv){
     const auto t0 = clock::now();
     const auto measure_from = t0 + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(a.warmup));
     const auto end = measure_from + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(a.duration));
-    std::atomic<std::uint64_t> seq{0}, ok{0}, bad{0}, failed{0};
+    std::atomic<std::uint64_t> seq{0}, ok{0}, bad{0}, failed{0}, timed_out{0};
+    //no answer wait outlives the window by more than half a second
+    const auto set_deadline = [&](int fd){
+        const double left = std::max(0.05, std::chrono::duration<double>(end - clock::now()).count() + 0.5);
+        timeval tv{};
+        tv.tv_sec = static_cast<decltype(tv.tv_sec)>(left);
+        tv.tv_usec = static_cast<decltype(tv.tv_usec)>((left - static_cast<double>(tv.tv_sec)) * 1e6);
+        ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    };
     std::mutex mu;
     qre::stream::LatencyHistogram all;
 
@@ -138,11 +149,13 @@ int main(int argc, char** argv){
             while(clock::now() < end){
                 if(fd < 0){ fd = dial(a); buf.clear(); if(fd < 0){ failed++; std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; } }
                 const std::string req = request(a, seq++);
+                set_deadline(fd);
                 const auto s = clock::now();
                 const bool sent = ::send(fd, req.data(), req.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(req.size());
                 bool server_closes = false;
                 const int status = sent ? read_response(fd, buf, server_closes) : 0;
                 const auto e = clock::now();
+                if(s < end && e > end && status == 0) timed_out++;      //still waiting for an answer when the window closed
                 if(s >= measure_from && e <= end){
                     if(status == 0) failed++;
                     else if(status >= 200 && status < 300){ ok++; mine.record(std::chrono::duration_cast<std::chrono::nanoseconds>(e - s).count()); }
@@ -160,11 +173,11 @@ int main(int argc, char** argv){
 
     const double secs = a.duration;
     std::printf("{\"path\":\"%s\",\"connections\":%d,\"idle\":%d,\"keepalive\":%s,\"vary\":%s,\"seconds\":%.1f,"
-                "\"ok\":%llu,\"non_2xx\":%llu,\"failed\":%llu,\"rps\":%.1f,"
+                "\"ok\":%llu,\"non_2xx\":%llu,\"failed\":%llu,\"timed_out\":%llu,\"rps\":%.1f,"
                 "\"p50_ms\":%.3f,\"p90_ms\":%.3f,\"p99_ms\":%.3f,\"p999_ms\":%.3f,\"max_ms\":%.3f}\n",
                 a.path.c_str(), a.connections, a.idle, a.keepalive ? "true" : "false", a.vary ? "true" : "false", secs,
                 static_cast<unsigned long long>(ok.load()), static_cast<unsigned long long>(bad.load()), static_cast<unsigned long long>(failed.load()),
-                static_cast<double>(ok.load()) / secs,
+                static_cast<unsigned long long>(timed_out.load()), static_cast<double>(ok.load()) / secs,
                 all.percentile(50) / 1e6, all.percentile(90) / 1e6, all.percentile(99) / 1e6, all.percentile(99.9) / 1e6,
                 static_cast<double>(all.max()) / 1e6);
     return 0;

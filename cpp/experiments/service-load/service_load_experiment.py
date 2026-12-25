@@ -7,10 +7,12 @@ Runs qre_serve and qre_load (both C++) on this machine, in the configurations be
 
 Parts:
   1  idle kept-alive connections and many clients, with each worker owning a connection (the first design) or taking
-     one request at a time (the fix)
+     one request at a time (the fix), without linger
   2  the cost of a cache hit and of a miss by request size: raw-byte lookup on or off, from_chars or strtod
   3  where a cold request's time goes (the Server-Timing phases)
   4  throughput against worker threads when every request computes
+  5  request mode with a short linger (a worker waits up to N microseconds for a hot connection's next request,
+     only while no other connection is queued): does it win back connection mode's speed without its stalls?
 """
 import argparse
 import csv
@@ -79,18 +81,18 @@ def write(name, rows):
         print(name, r, flush=True)
 
 
-KEEP = ("ok", "non_2xx", "failed", "rps", "p50_ms", "p99_ms", "p999_ms", "max_ms")
+KEEP = ("ok", "non_2xx", "failed", "timed_out", "rps", "p50_ms", "p99_ms", "p999_ms", "max_ms")
 
 
 def part1(build, b):
     rows = []
     for dispatch in ("connection", "request"):
         for idle in (0, 2, 4, 8, 32):
-            with Serve(build, "--threads", "4", "--dispatch", dispatch) as s:
+            with Serve(build, "--threads", "4", "--dispatch", dispatch, "--linger-us", "0") as s:
                 r = load(build, s.port, "/v1/options/price", b["option"], connections=4, duration=6, idle=idle)
             rows.append({"dispatch": dispatch, "threads": 4, "active_clients": 4, "idle_connections": idle, **{k: r[k] for k in KEEP}})
         for clients in (16, 64):
-            with Serve(build, "--threads", "4", "--dispatch", dispatch) as s:
+            with Serve(build, "--threads", "4", "--dispatch", dispatch, "--linger-us", "0") as s:
                 r = load(build, s.port, "/v1/options/price", b["option"], connections=clients, duration=6)
             rows.append({"dispatch": dispatch, "threads": 4, "active_clients": clients, "idle_connections": 0, **{k: r[k] for k in KEEP}})
     write("part1_dispatch.csv", rows)
@@ -147,15 +149,25 @@ def part4(build, b):
     write("part4_threads.csv", rows)
 
 
+def part5(build, b):
+    rows = []
+    for linger in (0, 50, 200, 1000):
+        for clients, idle in ((4, 0), (4, 32), (16, 0), (64, 0)):
+            with Serve(build, "--threads", "4", "--linger-us", str(linger)) as s:
+                r = load(build, s.port, "/v1/options/price", b["option"], connections=clients, duration=6, idle=idle)
+            rows.append({"linger_us": linger, "threads": 4, "active_clients": clients, "idle_connections": idle, **{k: r[k] for k in KEEP}})
+    write("part5_linger.csv", rows)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", default="build")
-    ap.add_argument("--parts", default="1234")
+    ap.add_argument("--parts", default="12345")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     b = bodies(tempfile.mkdtemp(prefix="qre_exp32_"))
     print("cpus:", os.cpu_count(), file=sys.stderr)
-    for k, f in (("1", part1), ("2", part2), ("3", part3), ("4", part4)):
+    for k, f in (("1", part1), ("2", part2), ("3", part3), ("4", part4), ("5", part5)):
         if k in a.parts:
             f(a.build, b)
 

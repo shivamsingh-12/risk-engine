@@ -14,6 +14,7 @@ qre is two implementations of the same models, plus the tools built on them.
 | Applications of the models | `credit`, `hedging`, `execution` | same names | Merton credit, deep hedging, Almgren-Chriss |
 | Engine | `engine`, `cpp/apps/qre_run.cpp` | `engine` | config parser, thread pool, the daily risk run, report writer |
 | Streaming | `stream`, `cpp/apps/qre_stream.cpp` | `stream` (the incremental math) | lock-free SPSC queue, latency histogram, incremental VaR, synthetic feed, WebSocket/HTTP server, the pipeline |
+| Service | `service`, `cpp/apps/qre_serve.cpp`, `qre_load.cpp`; `python_bindings/` | | HTTP/1.1 server (poller + worker pool), JSON, OpenAPI, Prometheus metrics, response cache; the engine as the `qre_native` Python package (pybind11) |
 | App | | `web` | HTTP server, data download, analytics, React front end; starts `qre_stream` for the live panel; accounts, saved portfolios and background jobs (`db`, `accounts`, `jobs`, `backend`); `web/demo.py` is the public version |
 
 **Design decisions**
@@ -86,3 +87,18 @@ page ◀──GET /api/jobs/<id> (progress, result)── jobs table ◀── w
 - Retries: 5, 20, 80 s apart; a user's mistake (a ticker with no data) fails at once and is not retried. A job is keyed by a hash of its kind and request, so pressing the button twice makes one job.
 - The same SQL runs on SQLite (local, tests) and Postgres (demo, CI); a test matrix runs every backend test on both, and on the in-memory queue and Redis.
 - Sessions: a random token in an HttpOnly cookie; the database keeps only its SHA-256 hash, so a copy of the database cannot be used to sign in. Passwords: scrypt. Changing requests must be JSON from the page's own origin.
+
+**The risk service (Phase 27)**
+
+```
+client ──TCP──▶ poller thread (idle connections, poll) ──request ready──▶ worker pool ──▶ parse → validate → cache → compute
+                       ▲                                                        │
+                       └──────── connection handed back (after a 200 µs linger) ┘
+```
+
+- One poller thread watches every idle connection, and a fixed pool of workers serves requests. A worker gets a connection only when a request has arrived. Giving each worker its own connection let eight idle connections starve every busy client (Experiment 32).
+- After answering, a worker waits up to 200 µs for the same connection's next request, and only if no other connection is queued. This won back most of the cost of handing every request over (39,000 → 60,000–65,000 requests a second for a busy client).
+- The cache is looked up by the request's raw bytes before anything is parsed: a hit is 9 to 34 times faster than parsing first. Numbers are read with `std::from_chars`.
+- Every answer carries a Server-Timing header (parse, validate, compute). `/metrics` serves Prometheus counters and latency histograms, and `docker compose --profile observability` starts Prometheus and Grafana with a dashboard.
+- The same engine is the `qre_native` Python package (pybind11, scikit-build-core). It releases the GIL while computing and matches the pure-Python reference to 1e-12. CI builds and tests wheels for CPython 3.10–3.13 on Linux and macOS, and publishes them to PyPI on a version tag once the trusted publisher is set up.
+
