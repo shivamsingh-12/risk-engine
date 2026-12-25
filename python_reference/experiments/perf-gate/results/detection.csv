@@ -1,0 +1,41 @@
+plant,case,change,results_same,gate
+P0 comment only,kernel_scenario,0.0,True,pass
+P0 comment only,garch_fit,0.0,True,pass
+P0 comment only,hmm_fit,0.0,True,pass
+P0 comment only,factor_fit,0.0,True,pass
+P0 comment only,dependence,0.0,True,pass
+P0 comment only,ledoit_wolf,0.0,True,pass
+P0 comment only,heston_price,0.0,True,pass
+P0 comment only,engine_ci,0.0,True,pass
+P1 kernel losses twice,kernel_scenario,0.82225,True,FAIL
+P1 kernel losses twice,garch_fit,0.0,True,pass
+P1 kernel losses twice,hmm_fit,0.0,True,pass
+P1 kernel losses twice,factor_fit,-1e-05,True,pass
+P1 kernel losses twice,dependence,0.0,True,pass
+P1 kernel losses twice,ledoit_wolf,0.0,True,pass
+P1 kernel losses twice,heston_price,0.0,True,pass
+P1 kernel losses twice,engine_ci,0.0,True,pass
+P2 GARCH-t log twice,kernel_scenario,0.0,True,pass
+P2 GARCH-t log twice,garch_fit,0.40717,True,FAIL
+P2 GARCH-t log twice,hmm_fit,0.0,True,pass
+P2 GARCH-t log twice,factor_fit,0.0,True,pass
+P2 GARCH-t log twice,dependence,0.0,True,pass
+P2 GARCH-t log twice,ledoit_wolf,0.0,True,pass
+P2 GARCH-t log twice,heston_price,0.0,True,pass
+P2 GARCH-t log twice,engine_ci,0.0,True,pass
+P3 naive Kendall,kernel_scenario,0.0,True,pass
+P3 naive Kendall,garch_fit,-8e-05,True,pass
+P3 naive Kendall,hmm_fit,0.0,True,pass
+P3 naive Kendall,factor_fit,0.0,True,pass
+P3 naive Kendall,dependence,22.40912,True,FAIL
+P3 naive Kendall,ledoit_wolf,0.0,True,pass
+P3 naive Kendall,heston_price,0.0,True,pass
+P3 naive Kendall,engine_ci,0.00646,True,pass
+P4 looser HMM tolerance,kernel_scenario,0.0,True,pass
+P4 looser HMM tolerance,garch_fit,0.0,True,pass
+P4 looser HMM tolerance,hmm_fit,-0.91295,False,FAIL
+P4 looser HMM tolerance,factor_fit,0.0,True,pass
+P4 looser HMM tolerance,dependence,0.0,True,pass
+P4 looser HMM tolerance,ledoit_wolf,0.0,True,pass
+P4 looser HMM tolerance,heston_price,0.0,True,pass
+P4 looser HMM tolerance,engine_ci,-0.00229,True,pass

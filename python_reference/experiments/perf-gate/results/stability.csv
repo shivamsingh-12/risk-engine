@@ -1,0 +1,9 @@
+case,runs,instr_min,instr_spread,wall_ms_median,wall_spread
+kernel_scenario,5,70995451,0.0,10.98,0.563
+garch_fit,5,187536072,0.0,30.75,0.5863
+hmm_fit,5,539564146,0.0,66.59,0.168
+factor_fit,5,139084915,0.0,17.13,0.0261
+dependence,5,96463642,0.0,29.52,0.0283
+ledoit_wolf,5,60657411,0.0,9.31,0.0539
+heston_price,5,733127279,0.0,114.07,0.0411
+engine_ci,3,16836642954,0.0,2144.58,0.0322
