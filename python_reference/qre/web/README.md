@@ -118,6 +118,17 @@ returns), the "worse" card draws 20,000 resampled futures, and the crisis card r
 At the "Everything" detail level the panel also shows the formula and the code behind the card. Reduced motion shows
 the finished pictures at once.
 
+**What's in it for you (Phase 37)**
+
+Two cards turn the numbers into decisions. "Could you ride out a bad month?" gives a 1-in-20 month (today's EWMA
+volatility scaled to 21 trading days, the estimate that held up in Experiment 42) and, from up to 15 years of prices,
+how often holds of a month, six months, a year and three years ended below where they started, plus the deepest fall
+and how long it took to recover (`analytics.ride_out`). "How much swing is right for you?" moves part of the money into
+short or medium-term government bonds (SHY or IEF) and shows the bad day, a bad month, the average year and the deepest
+fall for 101 mixes, computed in the page (WebAssembly kernel and `QreEngine.stats`). The story's last card can watch the
+portfolio: the welcome screen then re-checks it against the newest prices (filtered historical simulation) and flags a
+move larger than the chosen 10, 20 or 30%. Watches stay in the browser.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

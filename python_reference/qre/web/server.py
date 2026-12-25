@@ -230,6 +230,23 @@ class App:
                 "returns": base64.b64encode(r.tobytes()).decode("ascii"), "encoding": "float32-le-rowmajor-base64",
                 "source": source, "cached": cached, "notes": notes}
 
+    def _long_value(self, source, tickers, weights, dates, years, long_years=15):
+        """Phase 37: the portfolio over the longest history the app allows (15 years, or since the youngest holding
+        started), for the holding-period figures (Experiment 42: 3 years hold too few separate years). A bonus: on
+        any failure the analysis window is used instead."""
+        if years >= long_years:
+            return None
+        try:
+            end = dt.date.fromisoformat(dates[-1])
+            start, stop = data.date_range(long_years, end)
+            d, ticks, p, _ = self.cache.get(source, tickers, start, stop, self.fetchers[source])
+            if list(ticks) != tickers:
+                return None
+            d, p, _ = data.prepare(d, tickers, p, min_rows=len(dates))
+            return analytics.long_value(d, p, weights)
+        except Exception:                               # noqa: BLE001 - only an extra; never fail the analysis
+            return None
+
     @staticmethod
     def _value(req):
         value = float(req.get("value", 100000))
@@ -293,7 +310,8 @@ class App:
                                    qre_run=self.qre_run, timeout=timeout or self.engine_timeout, nice=nice,
                                    factors=self._factors(dates))
         t2 = time.perf_counter()
-        stats = analytics.analyze(dates, tickers, prices, weights)
+        stats = analytics.analyze(dates, tickers, prices, weights,
+                                  long=self._long_value(source, tickers, weights, dates, years))
         t3 = time.perf_counter()
         last = np.asarray(prices[-1]) / np.asarray(prices[-2]) - 1.0
         latest = {"date": dates[-1], "previous": dates[-2], "return": float(np.dot(weights, last)),

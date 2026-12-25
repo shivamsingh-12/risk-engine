@@ -88,6 +88,8 @@ const GLOSSARY = {
   greek_theta: ["Theta", "How much the position gains or loses as one trading day passes, with nothing else changing. Bought options lose value over time; sold options earn it."],
   full_reval: ["Full repricing", "Working out each option's value again in every scenario, instead of approximating the change from its Greeks. Slower, but right for large moves."],
   cornish_fisher: ["Cornish-Fisher", "A correction that bends the normal distribution's quantile for skew and fat tails. It works for mild skew and breaks down for strongly one-sided books such as bought straddles."],
+  holding_period: ["Holding period", "How long you keep an investment before selling. Over a day almost anything can happen; over years the ups and downs tend to even out, but not always: some falls took years to recover."],
+  safer_part: ["Safer part", "Money in short-term US government bonds (SHY, close to cash that earns interest) or medium-term ones (IEF). Both swing far less than stocks, but they earn less in the long run, and medium-term bonds can fall when interest rates jump, as in 2022."],
   tails: ["Skewness and excess kurtosis", "Skewness below 0: large losses are more common than large gains. Excess kurtosis above 0: extreme days happen more often than a bell curve predicts."],
 };
 
@@ -1541,7 +1543,7 @@ function Bars({ rows, value, unit = "money" }) {
 }
 
 // ---- step 1: the portfolio
-function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios, sample, last, onResume, plan, setPlan }) {
+function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios, sample, last, onResume, plan, setPlan, onWatch }) {
   const [own, setOwn] = useState(false);
   const [rows, setRows] = useState([{ ticker: "", weight: "" }, { ticker: "", weight: "" }]);
   const options = (status && status.tickers) || [];
@@ -1583,6 +1585,7 @@ function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios,
       </div>
       <${Preview} sample=${sample} />
     </div>
+    <${Watches} onOpen=${onWatch} />
     ${last ? html`<div class="resume" role="region" aria-label="Pick up where you left off">
       <span><b>Welcome back.</b> Pick up where you left off: ${last.pick.name}, ${money(last.plan.value)}.</span>
       <button type="button" class="run" onClick=${onResume}>See my story again →</button></div>` : null}
@@ -2006,11 +2009,16 @@ const FORMULA = {
   worse: "Expected Shortfall (the average past the line): ES_c = E[L | L ≥ VaR_c]\nOver h days, bootstrap: draw h past days with replacement, value = Π (1 + r), repeat 20,000 times; the (1 − c) quantile of the ends.",
   crisis: "Replay with today's weights w, held without trading: V_t = (1 − Σ w_i) + Σ w_i Π_{s≤t} (1 + r_i,s)\nA holding too young for the crisis moves as its beta times the market that day\nDrawdown_t = 1 − V_t / max_{s≤t} V_s",
 };
+FORMULA.ride = "A 1-in-20 month: L_21 = 1.645 · σ_EWMA · √21, with σ²_t+1 = 0.94 σ²_t + 0.06 r_t²\nShare of h-day holds that ended down: #{t : V_t+h < V_t} / (N − h), V = value of the portfolio\nDeepest fall: max_t (1 − V_t / max_{s≤t} V_s); recovery: first day after the low with V ≥ the old high";
+FORMULA.comfort = "Mix with a share s in the safer bond fund b: r_t(s) = (1 − s) Σ w_i r_i,t + s r_b,t (rebalanced daily)\nAverage year = (Π (1 + r_t))^(252 / T) − 1\nBad day = −Q_{1−c}(r(s)), from the same kernel as the sliders";
 const CODE = {
   bad: "// cpp/include/qre/kernel/scenario.hpp (the same code runs here, as WebAssembly)\nconst double h = (T - 1) * confidence;\nconst int lo = (int)h;\nconst double a = select(scratch, T, lo);          // lo-th smallest loss\ndouble b = a; /* … the next one up … */\nconst double var = a + (h - lo) * (b - a);",
   worse: "// the futures (static/app.js, FanPlay)\nfor (p = 0; p < 20000; p++) {\n  v = 1;\n  for (d = 0; d < h; d++) v *= 1 + returns[floor(rnd() * returns.length)];\n  ends.push(v);\n}\nends.sort(); cut = ends[floor((1 - c) * ends.length)];",
   crisis: "# python_reference/qre/risk/stress.py, replay()\ngrowth = np.vstack([np.ones(r.shape[1]), np.cumprod(1.0 + r, axis=0)])\nvalue = 1.0 - w.sum() + growth @ w      # weights not summing to 1: the rest is cash\npeak = np.maximum.accumulate(value)\nmax_drawdown = (1.0 - value / peak).max()",
 };
+
+CODE.ride = "# python_reference/qre/web/analytics.py, ride_out()\newma_now = float(ew.ewma_vol_path(r)[-1])\nloss_q = 1.6448536269514722 * ewma_now * math.sqrt(21)\nfor h, label in holds:\n    x = lv[h:] / lv[:-h] - 1.0      # every overlapping h-day hold\n    down_share = float((x < 0).mean())";
+CODE.comfort = "// static/app.js, ComfortMix\nfor (let k = 0; k <= 100; k++) {\n  const s = k / 100;\n  w = holdings.map((x) => (1 - s) * x); w[bond] += s;\n  const x = kernel.risk(w, c, 1);          // C++ as WebAssembly\n  pts.push({ s, bad: x.var * value, annual: cagr(returnsOf(w)) });\n}";
 
 function HowPanel({ card, detail }) {
   const [layer, setLayer] = useState("plain");
@@ -2023,6 +2031,180 @@ function HowPanel({ card, detail }) {
     ${detail === "all" && FORMULA[card.key] ? html`<${Segmented} label="Show" id=${"layer-" + card.key} value=${layer} onChange=${setLayer}
         options=${[["plain", "In plain words"], ["formula", "The formula"], ["code", "The code"]]} />` : null}
     ${layer === "plain" || detail !== "all" ? html`<p>${card.how}</p>` : layer === "formula" ? html`<pre class="formula">${FORMULA[card.key]}</pre>` : html`<pre class="code">${CODE[card.key]}</pre>`}
+  </section>`;
+}
+
+
+// ------------------------------------------------------------------ Phase 37: what's in it for you
+// Shared by the comfort slider and the watch list: the past daily returns of some holdings, from /api/scenarios
+async function pastReturns(tickers, years, source) {
+  const d = await api("POST", "/api/scenarios", { holdings: tickers.map((t) => ({ ticker: t, weight: 1 })), years, source });
+  return { R: window.QreEngine.decodeReturns(d.returns, d.rows, d.cols), rows: d.rows, cols: d.cols, tickers: d.tickers, dates: d.dates };
+}
+const { portfolioReturns, ewmaPath, growth: growthStats } = window.QreEngine.stats;
+const Z95 = 1.6448536269514722;
+const filteredBadDay = (r, c, es) => { const x = window.QreEngine.stats.filteredVaR(r, c); return es ? x.es : x.var; };
+
+const SAFE = { SHY: "Short-term government bonds (close to cash)", IEF: "Medium-term government bonds" };
+// Comfort against reward: move part of the money into a safer holding and watch the bad day, a bad month, the
+// average year and the deepest fall change together. The bad day comes from the WebAssembly scenario kernel.
+function ComfortMix({ r, caution, detail }) {
+  const cfg = CAUTION[caution];
+  const value = r.input.value;
+  const [safe, setSafe] = useState(r.input.tickers.includes("SHY") ? "IEF" : "SHY");
+  const [share, setShare] = useState(0);
+  const [curve, setCurve] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    let gone = false;
+    setCurve(null); setErr(null);
+    (async () => {
+      try {
+        const tick = r.input.tickers.includes(safe) ? r.input.tickers : [...r.input.tickers, safe];
+        const [eng, d] = await Promise.all([loadEngine(), pastReturns(tick, r.input.years, r.input.source)]);
+        if (gone) return;
+        const kernel = eng.bind(d.R, d.rows, d.cols);
+        const js = d.tickers.indexOf(safe);
+        const t0 = performance.now();
+        const pts = [];
+        for (let k = 0; k <= 100; k++) {
+          const s = k / 100;
+          const w = new Float64Array(d.cols);
+          r.input.tickers.forEach((t, i) => { w[d.tickers.indexOf(t)] += (1 - s) * r.input.weights[i]; });
+          w[js] += s;
+          const x = kernel.risk(w, cfg.c, 1);
+          const rp = portfolioReturns(d.R, d.rows, d.cols, w);
+          const g = growthStats(rp), ew = ewmaPath(rp);
+          pts.push({ s, bad: (cfg.es ? x.es : x.var) * value, month: Z95 * ew[rp.length] * Math.sqrt(21) * value, annual: g.annual, fall: g.fall });
+        }
+        setCurve({ pts, rows: d.rows, ms: performance.now() - t0, kind: kernel.kind });
+      } catch (e) { if (!gone) setErr(e.message || String(e)); }
+    })();
+    return () => { gone = true; };
+  }, [safe, caution, r.input.tickers.join(), r.input.weights.join()]);
+  if (err) return html`<p class="caption">The comfort slider could not start: ${err}</p>`;
+  const pick = html`<${Segmented} label="The safer part" id="cm-safe" value=${safe} onChange=${(v) => { setSafe(v); }}
+    options=${Object.keys(SAFE).filter((k) => !(r.input.tickers.length === 1 && r.input.tickers[0] === k)).map((k) => [k, k === "SHY" ? "Near-cash bonds" : "Medium-term bonds"])} />`;
+  if (!curve) return html`<div class="comfort">${pick}<p class="caption" role="status"><span class="spinner"></span> Replaying the past days with each mix…</p></div>`;
+  const P = curve.pts, cur = P[Math.round(share * 100)], base = P[0];
+  const W = 320, H = 92, pad = 6;
+  const line = (key, lo, hi) => P.map((p, k) => `${k ? "L" : "M"}${(pad + (W - 2 * pad) * p.s).toFixed(1)},${(H - pad - (H - 2 * pad) * (hi > lo ? (p[key] - lo) / (hi - lo) : 0.5)).toFixed(1)}`).join("");
+  const badHi = Math.max(...P.map((p) => p.bad)), annLo = Math.min(...P.map((p) => p.annual), 0), annHi = Math.max(...P.map((p) => p.annual), 0);
+  const x = pad + (W - 2 * pad) * share;
+  const diff = (a, b, f) => (Math.abs(a - b) < 1e-9 ? "" : ` (${a < b ? "▼" : "▲"} ${f(Math.abs(a - b))})`);
+  return html`<div class="comfort">
+    ${pick}
+    <label class="cm-slider" for="cm-share">How much to keep in the safer part: <b>${pct(share, 0)}</b></label>
+    <input id="cm-share" type="range" min="0" max="100" step="1" value=${Math.round(share * 100)}
+      aria-valuetext=${`${pct(share, 0)} in ${SAFE[safe].toLowerCase()}; bad day ${money(cur.bad)}, average year ${signed(cur.annual, 1)}`}
+      onInput=${(e) => setShare(Number(e.target.value) / 100)} />
+    <div class="cm-grid" aria-live="polite">
+      <div><span class="caption">${cfg.es ? "Very bad day" : "Bad day"}</span><b class="neg">${money(cur.bad)}</b><small>${diff(cur.bad, base.bad, money)}</small></div>
+      <div><span class="caption">A 1-in-20 month</span><b class="neg">${money(cur.month)}</b><small>${diff(cur.month, base.month, money)}</small></div>
+      <div><span class="caption">Average year, then</span><b class=${cur.annual >= 0 ? "pos" : "neg"}>${signed(cur.annual, 1)}</b><small>${money(cur.annual * value)} a year</small></div>
+      <div><span class="caption">Deepest fall, then</span><b class="neg">−${pct(cur.fall, 0)}</b><small>${diff(cur.fall, base.fall, (v) => pct(v, 0))}</small></div>
+    </div>
+    <svg class="cm-chart" viewBox=${`0 0 ${W} ${2 * H + 18}`} role="img" aria-label=${`As more goes into the safer part, the bad day falls from ${money(base.bad)} to ${money(P[100].bad)} and the average year changes from ${signed(base.annual, 1)} to ${signed(P[100].annual, 1)}.`}>
+      <text x=${W - pad} y="11" class="cm-lab" text-anchor="end">Bad day: ${money(base.bad)} → ${money(P[100].bad)}</text>
+      <g transform="translate(0,12)"><path d=${line("bad", 0, badHi)} class="cm-bad" /></g>
+      <text x=${W - pad} y=${H + 27} class="cm-lab" text-anchor="end">Average year: ${signed(base.annual, 1)} → ${signed(P[100].annual, 1)}</text>
+      <g transform=${`translate(0,${H + 18})`}><path d=${line("annual", annLo, annHi)} class="cm-ann" />
+        ${annLo < 0 ? html`<line x1=${pad} x2=${W - pad} y1=${H - pad - (H - 2 * pad) * (0 - annLo) / (annHi - annLo)} y2=${H - pad - (H - 2 * pad) * (0 - annLo) / (annHi - annLo)} class="cm-zero" />` : null}</g>
+      <line x1=${x} x2=${x} y1="12" y2=${2 * H + 18} class="cm-now" />
+      <text x=${pad} y=${2 * H + 16} class="cm-lab">0% safer</text><text x=${W - pad} y=${2 * H + 16} class="cm-lab" text-anchor="end">100%</text>
+    </svg>
+    <p class="caption">Less swing usually means less growth: this shows the trade, it doesn't pick a side. "Then" means over the same ${r.input.years} years, which won't repeat exactly.</p>
+    ${detail === "all" ? html`<p class="tech">101 mixes, ${curve.rows.toLocaleString()} days each, in ${fmtMs(curve.ms)} on this device (${curve.kind === "webassembly" ? "C++ kernel as WebAssembly" : "JavaScript fallback"}): historical ${level(cfg.c)}% ${cfg.es ? "ES" : "VaR"}; 1-in-20 month = 1.645 σ_EWMA √21 (Experiment 42); average year = CAGR of the daily-rebalanced mix; deepest fall = maximum drawdown.</p>` : null}
+  </div>`;
+}
+
+// Holding on: share of past holds that ended up and down, for each length
+function HoldBars({ holds, value }) {
+  return html`<div class="holds">${holds.map((h) => html`<div class="hold" key=${h.days}>
+    <span class="hold-k">${h.label}</span>
+    <div class="hold-bar" role="img" aria-label=${`${h.label}: ${pct(1 - h.down_share, 0)} of past holds ended up, ${pct(h.down_share, 0)} ended down`}>
+      <i class="down" style=${{ width: (100 * h.down_share) + "%" }}></i><i class="up" style=${{ width: (100 * (1 - h.down_share)) + "%" }}></i></div>
+    <span class="hold-v"><b class="neg">${pct(h.down_share, 0)}</b> down</span>
+    <span class="hold-m caption">typical ${signed(h.median, 0)}</span>
+  </div>`)}
+  <p class="caption hold-legend"><span class="wi-key bad"></span> ended below where it started · <span class="wi-key up"></span> ended above</p></div>`;
+}
+const months = (days) => { const m = Math.round(days / 21); return m < 1 ? `${days} trading days` : m === 1 ? "about a month" : m < 24 ? `about ${m} months` : `about ${Math.round(m / 12 * 10) / 10} years`; };
+
+// Watching a portfolio: kept on this device. On a later visit the welcome screen works out the bad day again from
+// the newest prices (filtered historical simulation) and says if it moved by more than the chosen amount.
+const WATCH_KEY = "qre-watch";
+const loadWatches = () => { try { const w = JSON.parse(store.get(WATCH_KEY) || "[]"); return Array.isArray(w) ? w.filter((x) => x && x.pick && x.base) : []; } catch (e) { return []; } };
+const saveWatches = (ws) => store.set(WATCH_KEY, JSON.stringify(ws.slice(0, 5)));
+const watchId = (pick) => pick.holdings.map((h) => `${h.ticker}:${h.weight}`).join(",");
+async function badDayNow(tickers, weights, years, source, caution) {
+  const d = await pastReturns(tickers, years, source);
+  const w = new Float64Array(d.cols);
+  tickers.forEach((t, i) => { w[d.tickers.indexOf(t)] += weights[i]; });
+  const cfg = CAUTION[caution];
+  return { bad: filteredBadDay(portfolioReturns(d.R, d.rows, d.cols, w), cfg.c, cfg.es), date: d.dates[d.dates.length - 1] };
+}
+
+function WatchButton({ pick, plan, r }) {
+  const id = watchId(pick);
+  const [list, setList] = useState(loadWatches);
+  const mine = list.find((w) => w.id === id);
+  const [move, setMove] = useState(mine ? mine.move : 0.2);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const start = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const b = await badDayNow(r.input.tickers, r.input.weights, r.input.years, r.input.source, plan.caution);
+      const w = { id, pick: { name: pick.name, source: pick.source, holdings: pick.holdings }, plan: { value: Number(plan.value), caution: plan.caution, years: plan.years },
+        tickers: r.input.tickers, weights: r.input.weights, years: r.input.years, source: r.input.source, move, base: b, since: b.date };
+      const next = [w, ...list.filter((x) => x.id !== id)].slice(0, 5);
+      saveWatches(next); setList(next);
+    } catch (e) { setErr(e.message || String(e)); } finally { setBusy(false); }
+  };
+  const stop = () => { const next = list.filter((x) => x.id !== id); saveWatches(next); setList(next); };
+  return html`<div class="watch" role="group" aria-label="Keep an eye on this portfolio">
+    ${mine ? html`<p><b>Watching.</b> Next time you open qre, we'll check the newest prices and tell you if the bad day has moved by more than ${pct(mine.move, 0)} since ${mine.since}.
+        <button type="button" class="link" onClick=${stop}>Stop watching</button></p>`
+      : html`<p><b>Keep an eye on it?</b> We'll check the newest prices each time you open qre, and tell you if the bad day moves by more than:</p>
+        <${Segmented} label="Tell me when it moves by" id="watch-move" value=${String(move)} onChange=${(v) => setMove(Number(v))}
+          options=${[["0.1", "10%"], ["0.2", "20%"], ["0.3", "30%"]]} />
+        <button type="button" class="secondary" disabled=${busy} onClick=${start}>${busy ? "Saving…" : "Watch this portfolio"}</button>
+        <p class="caption">Kept in this browser only, not sent anywhere.</p>`}
+    ${err ? html`<p class="caption" role="alert">Couldn't start watching: ${err}</p>` : null}
+  </div>`;
+}
+
+function Watches({ onOpen }) {
+  const [list, setList] = useState(loadWatches);
+  const [now, setNow] = useState({});
+  useEffect(() => {
+    let gone = false;
+    list.forEach((w) => {
+      badDayNow(w.tickers, w.weights, w.years, w.source, w.plan.caution)
+        .then((x) => { if (!gone) setNow((n) => ({ ...n, [w.id]: x })); })
+        .catch((e) => { if (!gone) setNow((n) => ({ ...n, [w.id]: { error: e.message || String(e) } })); });
+    });
+    return () => { gone = true; };
+  }, [list.length]);
+  if (!list.length) return null;
+  const stop = (id) => { const next = list.filter((x) => x.id !== id); saveWatches(next); setList(next); };
+  return html`<section class="watches" aria-label="Portfolios you are watching">
+    <p class="eyebrow">Portfolios you're watching</p>
+    ${list.map((w) => {
+      const x = now[w.id], v = w.plan.value;
+      const ch = x && !x.error ? x.bad / w.base.bad - 1 : null;
+      const alert = ch != null && Math.abs(ch) >= w.move;
+      return html`<div key=${w.id} class=${"watchrow" + (alert ? (ch > 0 ? " up" : " down") : "")} role=${alert ? "alert" : null}>
+        <div><b>${w.pick.name}</b><span class="caption">${money(v)} · ${CAUTION[w.plan.caution].label}</span></div>
+        <div class="watchnum">${!x ? html`<span class="spinner"></span>` : x.error ? html`<span class="caption">couldn't check: ${x.error}</span>`
+          : html`${alert ? html`<b>${ch > 0 ? "Riskier" : "Calmer"}:</b> ` : html`<b>Steady:</b> `}bad day ${money(x.bad * v)}
+            <span class=${ch > 0 ? "neg" : "pos"}>${ch >= 0 ? "▲" : "▼"} ${pct(Math.abs(ch), 0)}</span>
+            <span class="caption">since ${w.since} (${money(w.base.bad * v)}), prices to ${x.date}</span>`}</div>
+        <div class="watchbtns"><button type="button" class="secondary small" onClick=${() => onOpen(w)}>See the story</button>
+          <button type="button" class="link small" onClick=${() => stop(w.id)}>Stop watching</button></div>
+      </div>`;
+    })}
   </section>`;
 }
 
@@ -2122,6 +2304,31 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       tech: `${scen.length} historical scenarios; worst: ${worst.name} ${worst.from} to ${worst.to}, total return ${pct(worst.total_return, 1)} with today's weights.` });
   }
 
+  //Phase 37: could you ride out a bad month, and what holding on has looked like
+  const ro = r.analytics.ride_out;
+  if (ro && ro.month && ro.holds && ro.holds.length) {
+    const yr = ro.holds.find((h) => h.days === 252) || ro.holds[ro.holds.length - 1];
+    const f = ro.fall;
+    cards.push({ key: "ride", title: "Could you ride out a bad month?", number: ro.month.loss_q * value, numberClass: "neg",
+      numberNote: "a 1-in-20 month, with markets as they are now",
+      text: html`About one month in 20, this portfolio could lose <b>${money(ro.month.loss_q * value)}</b> or more.${" "}
+        ${ratio > 1.15 ? html`That is more than usual because markets are rough right now: over these ${r.input.years} years, 1 month in 20 lost more than ${money(ro.month.hist_q * value)}, and the worst lost ${money(ro.month.worst * value)}. `
+          : ratio < 0.85 ? html`That is less than usual because markets are calm right now, and calm can end suddenly: over these ${r.input.years} years, 1 month in 20 lost more than ${money(ro.month.hist_q * value)}, and the worst lost ${money(ro.month.worst * value)}. `
+          : html`The worst month in these ${r.input.years} years lost ${money(ro.month.worst * value)}. `}Holding on has usually helped: since ${ro.long_start.slice(0, 4)}, <b>${pct(yr.down_share, 0)}</b> of ${yr.label} holds ended below where they started.${" "}
+        ${f ? (f.recovered ? html`The deepest fall, ${pct(f.depth, 0)} from ${f.peak.slice(0, 7)}, took ${months(f.fall_days)} to hit bottom and ${months(f.recover_days)} to climb back.`
+          : html`The deepest fall, ${pct(f.depth, 0)} from ${f.peak.slice(0, 7)}, has not fully recovered: it is still ${pct(f.now_below_peak, 0)} below that high.`) : null}`,
+      picture: html`<${HoldBars} holds=${ro.holds} value=${value} />`, terms: ["holding_period", "drawdown"],
+      how: `The bad month starts from how much this portfolio swings right now, with the most recent days counting most, and scales it up to a month. We tested that on 18 years of real prices: it was crossed in 5.0% of later months, as a 1-in-20 figure should be. The bars use every start day since ${ro.long_start.slice(0, 4)} (${num(ro.long_years, 0)} years of prices). For each one we checked whether the portfolio was up or down after a month, half a year, a year and three years. Overlapping holds share most of their days, so treat the bars as a rough guide.`,
+      tech: `1-in-20 month = 1.645 × EWMA(0.94) daily vol ${pct(ro.month.ewma_daily, 2)} × √21 = ${pct(ro.month.loss_q, 1)} (overlapping 21-day 5% quantile of the window: ${pct(ro.month.hist_q, 1)}; Experiment 42: breach rate 5.0% vs 6.6%, 2008/2020/2022 8.1% vs 15.7%). Holds from ${ro.long_start} to ${ro.long_end}: ${ro.holds.map((h) => `${h.label} ${h.windows} windows (~${h.separate} separate)`).join(", ")}. Deepest fall ${f ? `${pct(f.depth, 1)} ${f.peak} → ${f.trough}` : "none"}.` });
+  }
+
+  //Phase 37: comfort against reward
+  cards.push({ key: "comfort", title: "How much swing is right for you?", number: null,
+    text: html`Moving part of the money into government bonds makes the bad days smaller, and usually the good years smaller too. Slide to see both sides of that trade for this portfolio, in your own amounts.`,
+    picture: html`<${ComfortMix} r=${r} caution=${caution} detail=${detail} />`, terms: ["safer_part", "var"],
+    how: `For each of 101 mixes, from none in the safer part to all of it, we replay the same ${nDays.toLocaleString()} past days. That gives the bad day, a bad month, the average year and the deepest fall. It runs on your own device. The bad day uses only the past days themselves (one of the story's methods), so it can differ from the story's first number.`,
+    tech: "Bad day: historical simulation in the scenario kernel (WebAssembly); bonds via SHY or IEF daily returns from /api/scenarios, daily rebalanced." });
+
   if (top && assets.length > 1) {
     const rows = [...assets].sort((a, b) => b.risk_contribution - a.risk_contribution).slice(0, 8);
     const gap = top.risk_contribution - top.weight;
@@ -2189,7 +2396,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
   //"Just the gist": the four cards that matter most
-  return detail === "gist" ? cards.filter((k) => ["bad", "weather", "crisis", "where", "try", "calmer"].includes(k.key)) : cards;
+  return detail === "gist" ? cards.filter((k) => ["bad", "weather", "crisis", "ride", "comfort", "calmer"].includes(k.key)) : cards;
 }
 
 function StoryCard({ card, detail }) {
@@ -2251,6 +2458,7 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
           <button type="button" class="secondary" onClick=${onRestart}>Try another portfolio</button>
           <button type="button" class="secondary" onClick=${() => setI(0)}>Start the story again</button>
         </div>
+        <${WatchButton} pick=${pick} plan=${plan} r=${r} />
         <p class="caption">From daily prices ${r.data.start} to ${r.data.end}. Past patterns can break: these are estimates, not predictions or investment advice.</p>
       </article>`}
     </div>
@@ -2425,6 +2633,7 @@ function App() {
         onExample=${() => { const ex = examples[0]; setPick(ex); tell(ex); }}
         onTell=${(p) => { setPick(p); tell(p); }}
         onResume=${() => { setPick(last.pick); setPlanState({ ...plan, ...last.plan }); tell(last.pick, last.plan); }}
+        onWatch=${(w) => { setPick(w.pick); setPlanState({ ...plan, ...w.plan }); tell(w.pick, w.plan); }}
         onPick=${(p) => { setPick(p); if (p.value) setPlan({ ...plan, value: p.value }); go("settings"); }} /></main>` : null}
     ${stage === "settings" && pick ? html`<main class="flowwrap"><${Settings} pick=${pick} plan=${plan} setPlan=${setPlan} status=${status}
         onBack=${() => go("welcome")} onGo=${() => tell(pick)} /></main>` : null}
