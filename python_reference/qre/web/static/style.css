@@ -534,3 +534,24 @@ header { flex-wrap: wrap; }
 .watchnum .neg { color: var(--bad); } .watchnum .pos { color: var(--good); }
 .watchbtns { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 720px) { .watchrow { grid-template-columns: 1fr; } }
+
+/* Phase 38: share a card, swipe that follows the finger */
+.story { touch-action: pan-y; }
+.cardwrap.dragging { transition: none; animation: none; }
+.cardwrap { transition: transform .2s ease-out, opacity .2s ease-out; }
+:root[data-motion="reduce"] .cardwrap { transition: none; }
+.cardfoot { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cardfoot .explain { flex: 1 1 auto; }
+.sharebtn { white-space: nowrap; }
+.share { display: grid; gap: 10px; }
+.shareimg { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.share .check { display: flex; gap: 8px; align-items: center; justify-content: flex-start; font-size: 15px; }
+.share .check input { width: auto; margin: 0; }
+.sharebtns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sharebtns > * { width: auto; margin: 0; }
+.btnlink { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; padding: 10px 16px; border-radius: 10px; font-weight: 600; }
+.btnlink.run { background: var(--accent); color: var(--accent-ink); }
+.btnlink.secondary { border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
+.sharelink { width: 100%; font-size: 13px; }
+.share .caption { margin: 0; }
+.modal:has(.share) { width: min(680px, calc(100% - 24px)); }

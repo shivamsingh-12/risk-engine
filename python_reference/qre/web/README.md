@@ -129,6 +129,14 @@ fall for 101 mixes, computed in the page (WebAssembly kernel and `QreEngine.stat
 portfolio: the welcome screen then re-checks it against the newest prices (filtered historical simulation) and flags a
 move larger than the chosen 10, 20 or 30%. Watches stay in the browser.
 
+**Share a card (Phase 38)**
+
+Every story card has "Share this card": a 1200 x 630 picture drawn on a canvas from the card's own numbers (no
+screenshot library, so it works under the Content-Security-Policy), the phone's share menu where files can be shared,
+a download, and a link (`?story=...`: holdings, caution, card, and the amount only if shown) that reopens the same
+story at that card. Amounts are hidden by default: figures become shares of the portfolio. Swiping between cards
+follows the finger and ignores touches that start on sliders, buttons and charts.
+
 **The guided flow (Phase 28)**
 
 The page opens on a choice: one of the presets (each with a line saying what it is), your own holdings, or a saved

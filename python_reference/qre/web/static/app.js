@@ -2237,6 +2237,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       : html`On ${oneIn(c) - 1} trading days out of ${oneIn(c)}, this portfolio should lose less than <b>${money(head * value)}</b>. Every bar below is how many past days ended with that gain or loss; the red ones crossed the line.`,
     picture: html`<${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} />`, terms: ["var", "confidence"],
     play: html`<${HistogramPlay} returns=${returns} value=${value} c0=${c} es=${!!cfg.es} />`,
+    share: { kind: "hist", returns, cut: main.var },
     how: `We looked at the last ${nDays.toLocaleString()} trading days of these holdings together. ${nModels} different methods each estimate the next day's loss from them, in their own way, and we combine their answers so no single method's blind spot decides.`,
     tech: `Combined ${level(c)}% ${cfg.es ? "Expected Shortfall" : "VaR"}, equal-weight average of ${r.risk.models.map((m) => MODEL_LABEL[m] || m).join(", ")}; ${nDays} daily returns, ${r.data.start} to ${r.data.end}.` });
 
@@ -2250,6 +2251,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       <ul class="days">${worstDays.map((d) => html`<li key=${d.date}><span>${d.date}</span><b class="neg">−${money(-d.return * value)}</b></li>`)}</ul></div>`,
     terms: ["es", "tails"],
     play: html`<${FanPlay} returns=${returns} value=${value} c=${c} />`,
+    share: { kind: "hist", returns, cut: main.var },
     how: "We take every past day that lost more than the line and average those losses, in each method, then combine them. It answers: if it's a bad day, how bad?",
     tech: `ES ${level(c)}% = mean loss beyond VaR ${level(c)}%; combined ES ${pct(main.es, 2)} against VaR ${pct(main.var, 2)} (ratio ${num(main.es / main.var, 2)}).` });
 
@@ -2299,6 +2301,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       numberNote: `${worst.name}, ${worst.from.slice(0, 7)} to ${worst.to.slice(0, 7)}`,
       text: html`Bad days pass; crises last months. Replaying the ${worst.name} on today's holdings loses <b>${money(-worst.total_return * value)}</b>, ${num(-worst.total_return / main.var, 0)} bad days' worth, held through without selling.`,
       picture: html`<${Bars} rows=${rows} value=${value} />`, terms: ["stress", "drawdown"],
+      share: { kind: "rows", rows: rows.map((x) => ({ k: x.k, v: x.v, bad: x.v < 0 })) },
       play: worst.value && worst.value.length > 2 ? html`<${CrisisPlay} scen=${worst} value=${value} />` : null,
       how: "We took how each holding actually moved from the start of the crisis to its low point, and applied those moves to today's amounts. A holding too young for that crisis is stood in for by a similar fund.",
       tech: `${scen.length} historical scenarios; worst: ${worst.name} ${worst.from} to ${worst.to}, total return ${pct(worst.total_return, 1)} with today's weights.` });
@@ -2318,6 +2321,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
         ${f ? (f.recovered ? html`The deepest fall, ${pct(f.depth, 0)} from ${f.peak.slice(0, 7)}, took ${months(f.fall_days)} to hit bottom and ${months(f.recover_days)} to climb back.`
           : html`The deepest fall, ${pct(f.depth, 0)} from ${f.peak.slice(0, 7)}, has not fully recovered: it is still ${pct(f.now_below_peak, 0)} below that high.`) : null}`,
       picture: html`<${HoldBars} holds=${ro.holds} value=${value} />`, terms: ["holding_period", "drawdown"],
+      share: { kind: "holds", holds: ro.holds },
       how: `The bad month starts from how much this portfolio swings right now, with the most recent days counting most, and scales it up to a month. We tested that on 18 years of real prices: it was crossed in 5.0% of later months, as a 1-in-20 figure should be. The bars use every start day since ${ro.long_start.slice(0, 4)} (${num(ro.long_years, 0)} years of prices). For each one we checked whether the portfolio was up or down after a month, half a year, a year and three years. Overlapping holds share most of their days, so treat the bars as a rough guide.`,
       tech: `1-in-20 month = 1.645 × EWMA(0.94) daily vol ${pct(ro.month.ewma_daily, 2)} × √21 = ${pct(ro.month.loss_q, 1)} (overlapping 21-day 5% quantile of the window: ${pct(ro.month.hist_q, 1)}; Experiment 42: breach rate 5.0% vs 6.6%, 2008/2020/2022 8.1% vs 15.7%). Holds from ${ro.long_start} to ${ro.long_end}: ${ro.holds.map((h) => `${h.label} ${h.windows} windows (~${h.separate} separate)`).join(", ")}. Deepest fall ${f ? `${pct(f.depth, 1)} ${f.peak} → ${f.trough}` : "none"}.` });
   }
@@ -2338,6 +2342,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
         ? html`<b>${top.ticker}</b> is ${pct(top.weight, 0)} of the money but ${pct(top.risk_contribution, 0)} of the day-to-day swings. Holdings that move a lot, or together, take a bigger share of the risk than of the money.`
         : html`Each holding's share of the swings is close to its share of the money: no single position dominates.`,
       picture: html`<${ContributionBars} assets=${rows} />`, terms: ["risk_share", "diversification"],
+      share: { kind: "rows", rows: rows.slice(0, 6).map((a) => ({ k: a.ticker, v: a.risk_contribution, bad: a.risk_contribution - a.weight > 0.05, label: `${pct(a.weight, 0)} of money → ${pct(a.risk_contribution, 0)} of risk` })) },
       how: "A holding's share of the risk depends on how much it swings and how much it swings together with the others. Two holdings that fall on the same days add up to more risk than either alone.",
       tech: `Euler risk contributions to portfolio volatility (w_i · (Σw)_i / w'Σw); top: ${top.ticker} ${pct(top.risk_contribution, 1)} of risk on ${pct(top.weight, 1)} of value.` });
   }
@@ -2399,7 +2404,181 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
   return detail === "gist" ? cards.filter((k) => ["bad", "weather", "crisis", "ride", "comfort", "calmer"].includes(k.key)) : cards;
 }
 
-function StoryCard({ card, detail }) {
+
+// ------------------------------------------------------------------ Phase 38: share a card
+// A card becomes a 1200 x 630 picture (the size link previews use), drawn on a canvas from the card's own numbers,
+// so it needs no screenshot library and works under the page's Content-Security-Policy. Amounts are hidden by
+// default: the picture shows the share of the portfolio instead of dollars unless the visitor turns them on.
+const SHARE_W = 1200, SHARE_H = 630;
+const SHARE_INK = { bg: "#ffffff", ink: "#14181f", muted: "#5b6472", bad: "#c0322b", good: "#1d7a3e", soft: "#eef1f5", accent: "#2457d6", line: "#d9dee6" };
+function wrapText(ctx, text, maxW) {
+  const words = String(text).split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+// plain text of a card's htm sentence, for the picture
+function plainText(node) {
+  if (node == null || node === false) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plainText).join("");
+  if (node.props) return plainText(node.props.children);
+  return "";
+}
+function shareNumber(card, value, showMoney) {
+  if (card.number == null) return null;
+  if (card.numberFormat) return { text: card.numberFormat(card.number), note: card.numberNote };
+  const note = String(card.numberNote || "");
+  return showMoney ? { text: money(card.number), note }
+    : { text: pct(card.number / value, 1), note: note.includes("$") ? "of the portfolio" : `of the portfolio · ${note}` };
+}
+function drawShare(canvas, { card, pick, value, showMoney, dates }) {
+  const C = SHARE_INK, ctx = canvas.getContext("2d");
+  canvas.width = SHARE_W; canvas.height = SHARE_H;
+  const font = (w, px) => `${w} ${px}px Inter, "Segoe UI", system-ui, -apple-system, sans-serif`;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, SHARE_W, SHARE_H);
+  ctx.fillStyle = C.accent; ctx.fillRect(0, 0, SHARE_W, 10);
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = C.accent; ctx.font = font(700, 26); ctx.fillText("qre · Portfolio risk", 64, 66);
+  ctx.fillStyle = C.muted; ctx.font = font(500, 24);
+  const who = `${pick.name}${showMoney ? " · " + money(value) : ""}`;
+  ctx.fillText(who, SHARE_W - 64 - ctx.measureText(who).width, 66);
+  ctx.fillStyle = C.ink; ctx.font = font(700, 52);
+  let y = 140;
+  for (const l of wrapText(ctx, card.title, SHARE_W - 128).slice(0, 2)) { ctx.fillText(l, 64, y); y += 62; }
+  const n = shareNumber(card, value, showMoney);
+  const chart = card.share;
+  const textW = chart ? 560 : SHARE_W - 128;
+  if (n) {
+    ctx.fillStyle = card.numberClass === "neg" ? C.bad : card.numberClass === "pos" ? C.good : C.ink;
+    ctx.font = font(800, 96); ctx.fillText(n.text, 64, y + 70); y += 100;
+    ctx.fillStyle = C.muted; ctx.font = font(500, 26);
+    for (const l of wrapText(ctx, n.note || "", textW).slice(0, 2)) { ctx.fillText(l, 64, y + 10); y += 34; }
+    y += 10;
+  }
+  let words = plainText(card.text).replace(/\s+/g, " ").trim();
+  //without amounts, every dollar figure in the sentence becomes its share of the portfolio
+  if (!showMoney) words = words.replace(/\$([\d,]+(\.\d+)?)/g, (_, d) => `${pct(Number(d.replace(/,/g, "")) / value, 1)} of the portfolio`);
+  ctx.fillStyle = C.ink; ctx.font = font(400, 25);
+  const room = Math.max(1, Math.floor((SHARE_H - 90 - y) / 34));
+  const lines = wrapText(ctx, words, textW);
+  lines.slice(0, room).forEach((l, i) => ctx.fillText(i === room - 1 && lines.length > room ? l.replace(/\s*\S*$/, " …") : l, 64, y + 20 + i * 34));
+  if (chart) drawShareChart(ctx, chart, { x: 680, y: n ? 200 : 170, w: 456, h: 300 });
+  ctx.fillStyle = C.line; ctx.fillRect(64, SHARE_H - 70, SHARE_W - 128, 2);
+  ctx.fillStyle = C.muted; ctx.font = font(500, 21);
+  ctx.fillText(`Estimates from daily prices${dates ? ` ${dates[0]} to ${dates[1]}` : ""}. Not investment advice.`, 64, SHARE_H - 32);
+  const site = location.host || "qre";
+  ctx.fillText(site, SHARE_W - 64 - ctx.measureText(site).width, SHARE_H - 32);
+}
+function drawShareChart(ctx, ch, box) {
+  const C = SHARE_INK;
+  ctx.fillStyle = C.soft; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40, 18) : ctx.rect(box.x - 20, box.y - 20, box.w + 40, box.h + 40); ctx.fill();
+  if (ch.kind === "hist") {
+    const r = ch.returns, lo = Math.min(...r), hi = Math.max(...r), nb = 48, counts = new Array(nb).fill(0);
+    for (const x of r) counts[Math.min(nb - 1, Math.floor((x - lo) / (hi - lo) * nb))]++;
+    const top = Math.max(...counts), bw = box.w / nb;
+    //losses on the right, as on the card
+    counts.forEach((c, i) => {
+      const ret = lo + (i + 0.5) * (hi - lo) / nb;
+      ctx.fillStyle = -ret >= ch.cut ? C.bad : C.muted;
+      const h = (box.h - 20) * c / top;
+      ctx.fillRect(box.x + (box.w - (i + 1) * bw), box.y + box.h - h, bw - 2, h);
+    });
+    const cx = box.x + box.w - ((-ch.cut - lo) / (hi - lo)) * box.w;
+    ctx.strokeStyle = C.bad; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(cx, box.y); ctx.lineTo(cx, box.y + box.h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = C.muted; ctx.font = `500 18px system-ui, sans-serif`; ctx.fillText("gains", box.x, box.y + box.h + 6 + 12); const t = "losses"; ctx.fillText(t, box.x + box.w - ctx.measureText(t).width, box.y + box.h + 18);
+  } else if (ch.kind === "rows") {
+    const rows = ch.rows.slice(0, 6), max = Math.max(...rows.map((r) => Math.abs(r.v)), 1e-9), rh = box.h / rows.length;
+    rows.forEach((r, i) => {
+      const y = box.y + i * rh;
+      ctx.fillStyle = C.ink; ctx.font = `600 20px system-ui, sans-serif`;
+      ctx.fillText(r.k.length > 24 ? r.k.slice(0, 23) + "…" : r.k, box.x, y + 22);
+      ctx.fillStyle = C.muted; ctx.font = `600 18px system-ui, sans-serif`;
+      const lab = r.label || pct(r.v, 0); ctx.fillText(lab, box.x + box.w - ctx.measureText(lab).width, y + 22);
+      ctx.fillStyle = r.bad ? C.bad : C.accent;
+      ctx.fillRect(box.x, y + 30, box.w * Math.abs(r.v) / max, 12);
+    });
+  } else if (ch.kind === "holds") {
+    const rows = ch.holds, rh = box.h / rows.length;
+    rows.forEach((h, i) => {
+      const y = box.y + i * rh;
+      ctx.fillStyle = C.ink; ctx.font = `600 20px system-ui, sans-serif`; ctx.fillText(h.label, box.x, y + 22);
+      const lab = `${pct(h.down_share, 0)} down`; ctx.fillStyle = C.bad; ctx.fillText(lab, box.x + box.w - ctx.measureText(lab).width, y + 22);
+      ctx.fillStyle = C.bad; ctx.fillRect(box.x, y + 34, box.w * h.down_share, 16);
+      ctx.fillStyle = C.good; ctx.fillRect(box.x + box.w * h.down_share, y + 34, box.w * (1 - h.down_share), 16);
+    });
+  }
+}
+// The link that reopens the same story: the holdings, the caution and the card; the amount only if shown
+const b64url = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+function storyLink({ pick, plan, card, showMoney }) {
+  const body = { n: pick.name, h: pick.holdings.map((h) => [h.ticker, h.weight]), c: plan.caution, k: card ? card.key : undefined };
+  if (showMoney) body.v = Number(plan.value);
+  return `${location.origin}${location.pathname}?story=${b64url(JSON.stringify(body))}`;
+}
+function readStoryLink(search) {
+  try {
+    const raw = new URLSearchParams(search).get("story");
+    if (!raw) return null;
+    const b = JSON.parse(unb64url(raw));
+    if (!b || !Array.isArray(b.h) || !b.h.length || b.h.length > 25) return null;
+    const holdings = b.h.filter((x) => Array.isArray(x) && typeof x[0] === "string" && /^[A-Za-z0-9.\-^=]{1,15}$/.test(x[0]) && isFinite(Number(x[1])))
+      .map(([t, w]) => ({ ticker: t.toUpperCase(), weight: Number(w) }));
+    if (!holdings.length) return null;
+    return { name: String(b.n || "Shared portfolio").slice(0, 60), holdings, caution: CAUTION[b.c] ? b.c : null,
+      value: Number(b.v) > 0 ? Number(b.v) : null, card: typeof b.k === "string" ? b.k.slice(0, 20) : null };
+  } catch (e) { return null; }
+}
+
+function ShareSheet({ card, pick, plan, r, onClose }) {
+  const [showMoney, setShowMoney] = useState(false);
+  const [img, setImg] = useState(null);
+  const [note, setNote] = useState("");
+  const canvas = useRef(null);
+  useEffect(() => {
+    const c = canvas.current || (canvas.current = document.createElement("canvas"));
+    drawShare(c, { card, pick, value: r.input.value, showMoney, dates: [r.data.start, r.data.end] });
+    setImg(c.toDataURL("image/png"));
+  }, [showMoney, card.key]);
+  const link = storyLink({ pick, plan, card, showMoney });
+  const file = `qre-${card.key}.png`;
+  const blob = () => new Promise((res) => canvas.current.toBlob(res, "image/png"));
+  const canShareFiles = typeof navigator !== "undefined" && navigator.canShare && typeof File === "function"
+    && navigator.canShare({ files: [new File([""], file, { type: "image/png" })] });
+  const share = async () => {
+    try {
+      const f = new File([await blob()], file, { type: "image/png" });
+      await navigator.share({ files: [f], title: card.title, text: `${card.title}: ${pick.name}`, url: link });
+      setNote("Shared.");
+    } catch (e) { if (e && e.name !== "AbortError") setNote("Sharing didn't work here; download the picture instead."); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setNote("Link copied."); }
+    catch (e) { setNote("Copying is blocked here; select the link below and copy it."); }
+  };
+  return html`<${Modal} label="Share this card" onClose=${onClose}>
+    <div class="share">
+      ${img ? html`<img class="shareimg" src=${img} alt=${`Picture of the card "${card.title}"${showMoney ? "" : ", amounts hidden"}`} />` : null}
+      <label class="check"><input type="checkbox" checked=${showMoney} onChange=${(e) => setShowMoney(e.target.checked)} /> Show my dollar amounts</label>
+      <p class="caption">${showMoney ? "The picture and the link include how much you invested." : "Amounts are hidden: the picture shows shares of the portfolio, and the link leaves the amount out."}</p>
+      <div class="sharebtns">
+        ${canShareFiles ? html`<button type="button" class="run" onClick=${share}>Share…</button>` : null}
+        <a class=${canShareFiles ? "secondary btnlink" : "run btnlink"} href=${img || "#"} download=${file}>Download the picture</a>
+        <button type="button" class="secondary" onClick=${copy}>Copy a link to this story</button>
+      </div>
+      <input class="sharelink" readOnly value=${link} aria-label="Link to this story" onFocus=${(e) => e.target.select()} />
+      <p class="caption">The link opens the same story for these holdings${showMoney ? " and this amount" : ""}, worked out again from the newest prices. It includes the holdings and their weights.</p>
+      <p class="caption" role="status">${note}</p>
+    </div>
+  <//>`;
+}
+
+function StoryCard({ card, detail, onShare }) {
   const n = useCountUp(card.number);
   const fmt = card.numberFormat || ((x) => money(x));
   return html`<article class="card">
@@ -2409,17 +2588,50 @@ function StoryCard({ card, detail }) {
     <div class="picture">${card.picture}</div>
     ${detail !== "gist" && card.how ? html`<${HowPanel} card=${card} detail=${detail} />` : null}
     ${detail === "all" && card.tech ? html`<p class="tech">${card.tech}</p>` : null}
-    <${Explain} terms=${card.terms} />
+    <div class="cardfoot"><${Explain} terms=${card.terms} />
+      ${onShare ? html`<button type="button" class="link sharebtn" onClick=${() => onShare(card)}>Share this card</button>` : null}</div>
   </article>`;
 }
 
-function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan }) {
+//Phase 38: a swipe that follows the finger. Touches that start on a slider, button, link or form field are theirs,
+//not the story's (before, dragging a slider on a phone could also turn the card).
+const SWIPE_SKIP = "input, select, textarea, button, a, label, [role=slider], .play, .cm-chart, svg.net";
+function useSwipe(next, back, canNext, canBack) {
+  const st = useRef(null);
+  const [dx, setDx] = useState(0);
+  const onPointerDown = (e) => {
+    if (e.pointerType !== "touch" || (e.target.closest && e.target.closest(SWIPE_SKIP))) return;
+    st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, axis: null };
+  };
+  const onPointerMove = (e) => {
+    const s = st.current;
+    if (!s || e.pointerId !== s.id) return;
+    const ddx = e.clientX - s.x, ddy = e.clientY - s.y;
+    if (!s.axis && Math.hypot(ddx, ddy) > 10) s.axis = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? "x" : "y";
+    if (s.axis !== "x") return;
+    //resist at the ends
+    const edge = (ddx < 0 && !canNext) || (ddx > 0 && !canBack);
+    setDx(edge ? ddx / 4 : ddx);
+  };
+  const end = (e) => {
+    const s = st.current;
+    st.current = null;
+    if (!s || (e && e.pointerId !== s.id)) return;
+    const d = e ? e.clientX - s.x : 0;
+    setDx(0);
+    if (s.axis === "x" && Math.abs(d) > 60) (d < 0 ? (canNext && next()) : (canBack && back()));
+  };
+  return { dx, handlers: { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: () => { st.current = null; setDx(0); } } };
+}
+
+function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan, startAt }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(plan);
   const onTry = (a) => onApply({ ...a, label: "your mix" });
   const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail, onTry }) : []), [r, extras, detail]);
-  const [i, setI] = useState(0);
+  const [i, setI] = useState(() => Math.max(0, startAt ? cards.findIndex((c) => c.key === startAt) : 0));
   useEffect(() => { setI((k) => Math.min(k, cards.length)); }, [cards.length]);
+  const [sharing, setSharing] = useState(null);
   const total = cards.length + 1;                   // the last card is the ending
   const next = () => setI((k) => Math.min(total - 1, k + 1));
   const back = () => setI((k) => Math.max(0, k - 1));
@@ -2429,13 +2641,11 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [total]);
-  const touch = useRef(null);
+  const swipe = useSwipe(next, back, i < total - 1, i > 0);
   const heading = useRef(null);
   useEffect(() => { if (heading.current) heading.current.focus(); }, [i]);
   const card = cards[i];
-  return html`<section class="flow story" aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`}
-      onTouchStart=${(e) => { touch.current = e.touches[0].clientX; }}
-      onTouchEnd=${(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60) (dx < 0 ? next : back)(); }}>
+  return html`<section class="flow story" aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`} ...${swipe.handlers}>
     <div class="storybar">
       <button type="button" class="link storyplan" aria-expanded=${editing} onClick=${() => { setDraft(plan); setEditing(!editing); }}>
         ${pick.name} · ${money(r.input.value)} · ${CAUTION[plan.caution].label} <span aria-hidden="true">✎</span><span class="sr">change</span></button>
@@ -2448,8 +2658,9 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
       <div class="flownav"><button type="button" class="secondary" onClick=${() => setEditing(false)}>Cancel</button>
         <button type="button" class="run" disabled=${!(Number(draft.value) > 0)} onClick=${() => { setEditing(false); onChangePlan(draft); }}>Update the story</button></div>
     </div>` : null}
-    <div class="cardwrap" key=${i} ref=${heading} tabIndex="-1" aria-live="polite">
-      ${card ? html`<${StoryCard} card=${card} detail=${detail} />` : html`<article class="card end">
+    <div class=${"cardwrap" + (swipe.dx ? " dragging" : "")} key=${i} ref=${heading} tabIndex="-1" aria-live="polite"
+      style=${swipe.dx ? { transform: `translateX(${swipe.dx}px) rotate(${swipe.dx / 60}deg)`, opacity: Math.max(0.4, 1 - Math.abs(swipe.dx) / 600) } : null}>
+      ${card ? html`<${StoryCard} card=${card} detail=${detail} onShare=${setSharing} />` : html`<article class="card end">
         <h2>That's the story</h2>
         <p class="story-text">Everything here, and more, is in the full view: every model's figures, ten crises and your own what-ifs, options, other ways to weight the holdings, and a live market simulation.</p>
         <div class="endbtns">
@@ -2459,6 +2670,7 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
           <button type="button" class="secondary" onClick=${() => setI(0)}>Start the story again</button>
         </div>
         <${WatchButton} pick=${pick} plan=${plan} r=${r} />
+        <button type="button" class="link sharebtn" onClick=${() => setSharing({ key: "bad", ...cards[0] })}>Share this story</button>
         <p class="caption">From daily prices ${r.data.start} to ${r.data.end}. Past patterns can break: these are estimates, not predictions or investment advice.</p>
       </article>`}
     </div>
@@ -2467,6 +2679,7 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
       <span class="caption" style=${{ margin: 0 }}>${i + 1} of ${total}</span>
       ${i < total - 1 ? html`<button type="button" class="run" onClick=${next}>Next →</button>` : html`<span></span>`}
     </div>
+    ${sharing ? html`<${ShareSheet} card=${sharing} pick=${pick} plan=${plan} r=${r} onClose=${() => setSharing(null)} />` : null}
   </section>`;
 }
 
@@ -2553,7 +2766,8 @@ function App() {
   const [flow, setFlow] = useState({ phase: 0, error: null, extras: {} });
   const [initial, setInitial] = useState(null);         // the dashboard form starts from what the story showed
   const go = (s) => { setStage(s); window.scrollTo(0, 0); };
-  const tell = async (p, planOverride) => {
+  const tell = async (p, planOverride, keepStart) => {
+    if (!keepStart) setStartAt(null);
     const plan = planOverride ? { ...planOverride, models: null } : planNow.current;
     go("working");
     setFlow({ phase: 0, error: null, extras: {} });
@@ -2582,6 +2796,18 @@ function App() {
       go("story");
     } catch (e) { setFlow((f) => ({ ...f, error: e.message })); }
   };
+  //Phase 38: a shared link (?story=...) opens that story straight away, at the shared card
+  const [startAt, setStartAt] = useState(null);
+  const shared = useRef(readStoryLink(location.search));
+  useEffect(() => {
+    const sh = shared.current;
+    if (!sh || !status) return;
+    shared.current = null;
+    history.replaceState(null, "", location.pathname);
+    const p = { name: sh.name, source: status.demo ? "stored" : "yahoo", holdings: sh.holdings };
+    const np = { ...plan, caution: sh.caution || plan.caution, value: sh.value || plan.value };
+    setPlanState(np); setPick(p); setStartAt(sh.card); tell(p, np, true);
+  }, [status]);
   const [saved, setSaved] = useState(null);
   //the landing's preview: the first preset, which the demo has already computed
   useEffect(() => {
@@ -2638,7 +2864,7 @@ function App() {
     ${stage === "settings" && pick ? html`<main class="flowwrap"><${Settings} pick=${pick} plan=${plan} setPlan=${setPlan} status=${status}
         onBack=${() => go("welcome")} onGo=${() => tell(pick)} /></main>` : null}
     ${stage === "working" && pick ? html`<main class="flowwrap"><${Working} pick=${pick} phase=${flow.phase} error=${flow.error} onBack=${() => go("welcome")} /></main>` : null}
-    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail}
+    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail} startAt=${startAt}
         onDone=${() => { go("dashboard"); setTab("overview"); }} onRestart=${() => go("welcome")}
         onChangePlan=${(d) => { const np = { ...plan, value: Number(d.value), caution: d.caution }; setPlan(np); tell(pick, np); }}
         onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \((calmer|your) mix\))?$/, ` (${a.label || "calmer mix"})`),

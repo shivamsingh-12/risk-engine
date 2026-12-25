@@ -47,5 +47,6 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 40 | Do holdings fall together more than ordinary correlation says, and does it matter? | tail-dependence | py, C++ |
 | 41 | Do the playable explainers show the true numbers, run smoothly, work for everyone and read plainly? | explainers | js |
 | 42 | Which 1-in-20 month is honest out of sample, and how much history do the holding-period figures need? | riding-it-out | python |
+| 43 | Do shared cards keep amounts private, reopen the same story and draw fast enough? | sharing | js |
 
 Every experiment is its own executable, built into `build/experiments/`. Run one from the repo root and it rewrites its `results/` folder. `docs/research_questions.md` lists the question each one asks and the short answer.

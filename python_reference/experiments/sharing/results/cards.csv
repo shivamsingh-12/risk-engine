@@ -1,0 +1,64 @@
+portfolio,card,ms_hidden,dollars_when_hidden,ms_shown,dollars_when_shown,reopened
+Six large stocks,Your bad day,103,0,117,4,true
+Six large stocks,When it's worse than that,76,0,128,4,true
+Six large stocks,Markets are rougher than usual,69,0,128,1,true
+Six large stocks,Portfolio weather: calm,62,0,129,1,true
+Six large stocks,The estimate has held up,39,0,128,1,true
+Six large stocks,If a past crisis happened again,60,0,104,3,true
+Six large stocks,Could you ride out a bad month?,69,0,118,3,true
+Six large stocks,How much swing is right for you?,95,0,128,1,true
+Six large stocks,CAT carries more than its share,67,0,129,1,true
+Six large stocks,Mostly the stock market,70,0,125,1,true
+Six large stocks,"When markets get rough, your holdings move together more",70,0,128,1,true
+Six large stocks,Try a different mix,92,0,128,1,true
+Six large stocks,A calmer mix of the same holdings,69,0,116,1,true
+Big tech,Your bad day,72,0,115,4,true
+Big tech,When it's worse than that,81,0,116,4,true
+Big tech,Markets are rougher than usual,66,0,127,1,true
+Big tech,Portfolio weather: stormy,68,0,126,1,true
+Big tech,The estimate has been a little optimistic,64,0,128,1,true
+Big tech,If a past crisis happened again,64,0,118,3,true
+Big tech,Could you ride out a bad month?,48,0,119,3,true
+Big tech,How much swing is right for you?,56,0,126,1,true
+Big tech,NVDA carries more than its share,54,0,127,1,true
+Big tech,Mostly the stock market,64,0,127,1,true
+Big tech,"When markets get rough, your holdings move together more",67,0,128,1,true
+Big tech,Try a different mix,78,0,127,1,true
+Big tech,A calmer mix of the same holdings,49,0,112,1,true
+60/40 stocks and bonds,Your bad day,51,0,128,4,true
+60/40 stocks and bonds,When it's worse than that,70,0,127,4,true
+60/40 stocks and bonds,Markets are rougher than usual,66,0,126,1,true
+60/40 stocks and bonds,Portfolio weather: calm,51,0,116,1,true
+60/40 stocks and bonds,The estimate has been a little optimistic,78,0,127,1,true
+60/40 stocks and bonds,If a past crisis happened again,69,0,128,3,true
+60/40 stocks and bonds,Could you ride out a bad month?,52,0,111,3,true
+60/40 stocks and bonds,How much swing is right for you?,68,0,116,1,true
+60/40 stocks and bonds,SPY carries more than its share,51,0,127,1,true
+60/40 stocks and bonds,Mostly the stock market,68,0,117,1,true
+60/40 stocks and bonds,Your holdings stay about as linked when markets get rough,52,0,110,1,true
+60/40 stocks and bonds,Try a different mix,80,0,128,1,true
+60/40 stocks and bonds,A calmer mix of the same holdings,66,0,127,1,true
+Multi-asset,Your bad day,48,0,117,4,true
+Multi-asset,When it's worse than that,66,0,115,4,true
+Multi-asset,Markets are rougher than usual,66,0,110,1,true
+Multi-asset,Portfolio weather: calm,67,0,129,1,true
+Multi-asset,The estimate has been a little optimistic,59,0,127,1,true
+Multi-asset,If a past crisis happened again,49,0,99,3,true
+Multi-asset,Could you ride out a bad month?,49,0,116,3,true
+Multi-asset,How much swing is right for you?,59,0,127,1,true
+Multi-asset,SPY carries more than its share,49,0,118,1,true
+Multi-asset,Mostly the stock market,63,0,127,1,true
+Multi-asset,Your holdings stay about as linked when markets get rough,70,0,122,1,true
+Multi-asset,Try a different mix,84,0,116,1,true
+Multi-asset,A calmer mix of the same holdings,51,0,116,1,true
+"Long stocks, short financials",Your bad day,55,0,120,4,true
+"Long stocks, short financials",When it's worse than that,74,0,126,4,true
+"Long stocks, short financials",Markets are about as calm as usual,70,0,127,1,true
+"Long stocks, short financials",Portfolio weather: calm,66,0,127,1,true
+"Long stocks, short financials",The estimate has held up,64,0,112,1,true
+"Long stocks, short financials",If a past crisis happened again,51,0,121,3,true
+"Long stocks, short financials",Could you ride out a bad month?,57,0,116,4,true
+"Long stocks, short financials",How much swing is right for you?,79,0,115,1,true
+"Long stocks, short financials",SPY carries more than its share,51,0,117,1,true
+"Long stocks, short financials",Mostly the stock market,62,0,114,1,true
+"Long stocks, short financials",Your holdings stay about as linked when markets get rough,49,0,125,1,true
