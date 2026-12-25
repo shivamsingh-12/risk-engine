@@ -614,7 +614,13 @@ def make_handler(app):
                 if n < 0:
                     raise data.DataError("bad Content-Length")
                 if n > 100_000:
-                    return self._send(413, {"error": "request too large"})
+                    # Read and drop the body (up to 1 MB) before answering: closing with unread data makes the
+                    # kernel reset the connection, and on macOS the client then sees a reset instead of the 413.
+                    left = min(n, 1_000_000)
+                    while left > 0 and (chunk := self.rfile.read(min(left, 65536))):
+                        left -= len(chunk)
+                    self.close_connection = True
+                    return self._send(413, {"error": "request too large"}, extra={"Connection": "close"})
                 app.admit(path, self.headers, self.client_address[0])
                 req = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(req, dict):
