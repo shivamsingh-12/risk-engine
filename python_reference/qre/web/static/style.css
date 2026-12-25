@@ -492,3 +492,66 @@ header { flex-wrap: wrap; }
 .playslider { display: grid; gap: 4px; font-size: 13.5px; }
 .playslider input { width: 100%; accent-color: var(--s1); min-height: 28px; }
 .card pre.formula, .card pre.code { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; background: var(--panel); color: var(--ink); padding: 10px; border-radius: 8px; overflow-x: auto; }
+
+/* Phase 37: what's in it for you */
+.holds { display: grid; gap: 8px; }
+.hold { display: grid; grid-template-columns: 74px 1fr 92px 96px; align-items: center; gap: 8px; font-size: 14px; }
+.hold-k { font-weight: 600; }
+.hold-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--soft); }
+.hold-bar i { display: block; height: 100%; }
+.hold-bar i.down { background: var(--bad); } .hold-bar i.up { background: var(--good); }
+.hold-v, .hold-m { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.hold-m { margin: 0; }
+.wi-key.up { background: var(--good); }
+@media (max-width: 560px) { .hold { grid-template-columns: 64px 1fr 64px; } .hold-m { display: none; } }
+.comfort { display: grid; gap: 10px; }
+.cm-slider { font-size: 15px; }
+.comfort input[type=range] { width: 100%; accent-color: var(--s1); min-height: 32px; }
+.cm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cm-grid > div { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.cm-grid .caption { margin: 0; font-size: 12px; }
+.cm-grid b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.cm-grid b.neg { color: var(--bad); } .cm-grid b.pos { color: var(--good); }
+.cm-grid small { color: var(--muted); font-size: 12px; min-height: 1.2em; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .cm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cm-chart { width: 100%; max-width: 440px; height: auto; }
+.cm-chart .cm-lab { font-size: 10px; fill: var(--muted); }
+.cm-chart .cm-bad { fill: none; stroke: var(--bad); stroke-width: 2; }
+.cm-chart .cm-ann { fill: none; stroke: var(--good); stroke-width: 2; }
+.cm-chart .cm-zero { stroke: var(--line); stroke-dasharray: 3 3; }
+.cm-chart .cm-now { stroke: var(--ink); stroke-width: 1; opacity: .6; }
+.watch { margin: 14px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); display: grid; gap: 8px; }
+.watch p { margin: 0; }
+.watch > .secondary { justify-self: start; }
+.watches { display: grid; gap: 8px; margin: 0 0 18px; }
+.watchrow { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr auto; gap: 10px; align-items: center; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.watchrow > div:first-child { display: grid; }
+.watchrow .caption { margin: 0; }
+.watchrow.up { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad); }
+.watchrow.down { border-color: var(--good); box-shadow: inset 4px 0 0 var(--good); }
+.watchnum { font-variant-numeric: tabular-nums; }
+.watchnum .neg { color: var(--bad); } .watchnum .pos { color: var(--good); }
+.watchbtns { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 720px) { .watchrow { grid-template-columns: 1fr; } }
+
+/* Phase 38: share a card, swipe that follows the finger */
+.story { touch-action: pan-y; }
+.cardwrap.dragging { transition: none; animation: none; }
+.cardwrap { transition: transform .2s ease-out, opacity .2s ease-out; }
+:root[data-motion="reduce"] .cardwrap { transition: none; }
+.cardfoot { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cardfoot .explain { flex: 1 1 auto; }
+.sharebtn { white-space: nowrap; }
+.share { display: grid; gap: 10px; }
+.shareimg { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.share .check { display: flex; gap: 8px; align-items: center; justify-content: flex-start; font-size: 15px; }
+.share .check input { width: auto; margin: 0; }
+.sharebtns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sharebtns > * { width: auto; margin: 0; }
+.btnlink { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; padding: 10px 16px; border-radius: 10px; font-weight: 600; }
+.btnlink.run { background: var(--accent); color: var(--accent-ink); }
+.btnlink.secondary { border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
+.sharelink { width: 100%; font-size: 13px; }
+.share .caption { margin: 0; }
+.modal:has(.share) { width: min(680px, calc(100% - 24px)); }

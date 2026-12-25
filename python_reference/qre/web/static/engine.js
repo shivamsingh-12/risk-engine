@@ -125,7 +125,43 @@
     return Float64Array.from(f32);
   }
 
-  const api = { load, decodeReturns, jsBind };
+  // Phase 37: plain statistics on a portfolio's daily returns, for the comfort slider and the watch list. Checked
+  // against qre/risk/ewma.py and qre/risk/var_es.py by tests/test_ride_out.py.
+  function portfolioReturns(R, T, N, w) {
+    const out = new Float64Array(T);
+    for (let t = 0; t < T; t++) { let x = 0; for (let j = 0; j < N; j++) x += R[t * N + j] * w[j]; out[t] = x; }
+    return out;
+  }
+  // EWMA volatility forecasts s_0..s_n (lambda 0.94, started at the mean square), as ewma_vol_path
+  function ewmaPath(r, lam = 0.94) {
+    let s2 = 0;
+    for (let i = 0; i < r.length; i++) s2 += r[i] * r[i];
+    s2 /= r.length;
+    const path = new Float64Array(r.length + 1);
+    path[0] = Math.sqrt(s2);
+    for (let i = 0; i < r.length; i++) { s2 = lam * s2 + (1 - lam) * r[i] * r[i]; path[i + 1] = Math.sqrt(s2); }
+    return path;
+  }
+  // filtered historical simulation (past days rescaled to today's EWMA volatility), as fhs_var_es: VaR is the
+  // linearly interpolated quantile of the losses, ES the mean of the losses at or past it
+  function filteredVaR(r, c) {
+    const s = ewmaPath(r), n = r.length, loss = new Float64Array(n);
+    for (let t = 0; t < n; t++) loss[t] = -(r[t] / s[t]) * s[n];
+    loss.sort();
+    const h = (n - 1) * c, lo = Math.floor(h);
+    const v = loss[lo] + (h - lo) * (loss[Math.min(lo + 1, n - 1)] - loss[lo]);
+    let sum = 0, k = 0;
+    for (let t = 0; t < n; t++) if (loss[t] >= v) { sum += loss[t]; k++; }
+    return { var: v, es: k ? sum / k : v };
+  }
+  // compound annual growth and the deepest fall of the value path
+  function growth(r) {
+    let v = 1, peak = 1, dd = 0;
+    for (let i = 0; i < r.length; i++) { v *= 1 + r[i]; if (v > peak) peak = v; else dd = Math.max(dd, 1 - v / peak); }
+    return { annual: Math.pow(v, 252 / r.length) - 1, fall: dd };
+  }
+
+  const api = { load, decodeReturns, jsBind, stats: { portfolioReturns, ewmaPath, filteredVaR, growth } };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.QreEngine = api;
 })(typeof window !== "undefined" ? window : this);

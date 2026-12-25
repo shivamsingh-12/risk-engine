@@ -80,6 +80,42 @@ jobs:
           python -m qre.engine.run --config configs/ci_smoke.conf --output runs/ci_py
           python -m qre.engine.compare runs/ci_cpp runs/ci_py
 
+  #Phase 39: performance and accuracy gate. Fixed workloads (cpp/apps/qre_perf.cpp) run under valgrind, which counts
+  #the instructions each one executes: unlike wall time, that count does not depend on how busy the shared machine is
+  #(Experiment 44). The same harness is built against the base branch in this job, and a case fails when it needs
+  #more than 5% more instructions than there. Results must match configs/perf_golden.json, and the page's files must
+  #stay within their gzipped size budgets.
+  perf-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++-13 libeigen3-dev valgrind
+      - name: Build this change
+        run: |
+          cmake -G Ninja -B build -S cpp -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_BUILD_TYPE=Release \
+            -DQRE_BUILD_TESTS=OFF -DQRE_BUILD_EXPERIMENTS=OFF
+          cmake --build build --target qre_perf
+      - name: Build the base branch with the same workloads
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then echo "no base commit"; exit 0; fi
+          git worktree add ../base "$BASE"
+          cp cpp/apps/qre_perf.cpp ../base/cpp/apps/qre_perf.cpp
+          grep -q qre_perf ../base/cpp/apps/CMakeLists.txt || \
+            printf '\nadd_executable(qre_perf qre_perf.cpp)\ntarget_link_libraries(qre_perf PRIVATE qre qre_warnings)\n' >> ../base/cpp/apps/CMakeLists.txt
+          cmake -G Ninja -B base-build -S ../base/cpp -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_BUILD_TYPE=Release \
+            -DQRE_BUILD_TESTS=OFF -DQRE_BUILD_EXPERIMENTS=OFF
+          cmake --build base-build --target qre_perf || echo "the base branch does not build with these workloads; comparing results only"
+      - name: Gate
+        run: python3 tools/perf_gate.py --head build/apps/qre_perf --base base-build/apps/qre_perf --assets
+
   #Phase 26: accounts, jobs and queues against real Postgres and Redis (the other jobs use SQLite and memory)
   backend:
     runs-on: ubuntu-latest

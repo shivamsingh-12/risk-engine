@@ -14,6 +14,9 @@ descriptive side:
   diversification     DR = sum |w_i| sigma_i / sigma_p; 1 means no diversification benefit (with shorts, a hedge
                       also raises it)
   drawdown            1 - V_t / max_{s<=t} V_s on the value index V
+  riding it out       (Phase 37) the 1-in-20 month (21 trading days; EWMA volatility x sqrt(21)), and from the longest
+                      history available the share of overlapping 1, 6, 12 and 36-month holds that ended below their
+                      start and how long the deepest fall took to happen and to recover (Experiment 42)
 """
 import math
 
@@ -47,6 +50,63 @@ def rolling_vol(r, n):
 def drawdown(value):
     peak = np.maximum.accumulate(value)
     return 1.0 - value / peak
+
+
+HOLDS = ((21, "1 month"), (126, "6 months"), (252, "1 year"), (756, "3 years"))
+
+
+def window_returns(value, h):
+    """Compound return of every overlapping h-day window of a value index (len(value) - h windows)."""
+    value = np.asarray(value, dtype=float)
+    return value[h:] / value[:-h] - 1.0 if value.size > h else np.array([])
+
+
+def ride_out(value, dates, long_value=None, long_dates=None, q=0.05, holds=HOLDS):
+    """Phase 37: what holding on looks like.
+
+    The 1-in-20 month is 1.645 x today's EWMA volatility (lambda 0.94) x sqrt(21), zero mean: in Experiment 42 it was
+    exceeded in 5.0% of 11,023 later months (the overlapping 21-day quantile of the last 3 years, the obvious
+    choice, in 6.6%, and in 15.7% in 2008, 2020 and 2022, against 8.1%). Holding periods and the deepest fall come
+    from the longest history given (long_value, long_dates), because 3 years hold only about 3 separate years: the
+    share of 1-year holds that ended down was closer to the next 5 years' share from the full history in 64% of
+    583 cases. Overlapping windows share most of their days: "separate" says how many do not."""
+    value = np.asarray(value, dtype=float)
+    lv = np.asarray(long_value, dtype=float) if long_value is not None else value
+    ld = list(long_dates) if long_dates is not None else list(dates)
+    r = value[1:] / value[:-1] - 1.0
+    m = window_returns(value, 21)
+    out = {"month": None, "holds": [], "fall": None, "long_start": ld[0], "long_end": ld[-1],
+           "long_years": round((lv.size - 1) / TRADING_DAYS, 1)}
+    if m.size >= 100:
+        z = 1.6448536269514722 if abs(q - 0.05) < 1e-12 else float(-_norm_ppf(q))
+        ewma_now = float(ew.ewma_vol_path(r)[-1])
+        k = int(np.argmin(m))
+        out["month"] = {"q": q, "loss_q": z * ewma_now * math.sqrt(21), "hist_q": float(-np.quantile(m, q)),
+                        "worst": float(-m[k]), "worst_start": dates[k], "worst_end": dates[k + 21],
+                        "windows": int(m.size), "ewma_daily": ewma_now}
+    for h, label in holds:
+        x = window_returns(lv, h)
+        if x.size < 21:
+            continue
+        out["holds"].append({"days": h, "label": label, "down_share": float((x < 0).mean()),
+                             "median": float(np.median(x)), "worst": float(x.min()), "best": float(x.max()),
+                             "windows": int(x.size), "separate": int(x.size // h) + 1})
+    dd = drawdown(lv)
+    t = int(np.argmax(dd))
+    if dd[t] > 0:
+        p = int(np.argmax(lv[:t + 1]))
+        back = np.nonzero(lv[t:] >= lv[p])[0]
+        rec = int(t + back[0]) if back.size else None
+        out["fall"] = {"depth": float(dd[t]), "peak": ld[p], "trough": ld[t], "fall_days": t - p,
+                       "recovered": ld[rec] if rec is not None else None,
+                       "recover_days": (rec - t) if rec is not None else None,
+                       "now_below_peak": float(dd[-1])}
+    return out
+
+
+def _norm_ppf(p):
+    from statistics import NormalDist
+    return NormalDist().inv_cdf(p)
 
 
 def horizon_risk(rp, h=10, confidences=(0.99, 0.975), long_window=500, seed=0):
@@ -84,7 +144,14 @@ def components(rets, w, window=250, confidences=(0.99, 0.975)):
     return out
 
 
-def analyze(dates, tickers, prices, weights, window=250):
+def long_value(dates, prices, weights):
+    """The value index of a portfolio over a (longer) price history, daily rebalanced, for ride_out."""
+    prices = np.asarray(prices, dtype=float)
+    rp = ve.portfolio_returns(prices[1:] / prices[:-1] - 1.0, np.asarray(weights, dtype=float))
+    return 100.0 * np.concatenate([[1.0], np.cumprod(1.0 + rp)]), list(dates)
+
+
+def analyze(dates, tickers, prices, weights, window=250, long=None):
     prices = np.asarray(prices, dtype=float)
     w = np.asarray(weights, dtype=float)
     rets = prices[1:] / prices[:-1] - 1.0
@@ -138,6 +205,7 @@ def analyze(dates, tickers, prices, weights, window=250):
         "gross_exposure": float(np.abs(w).sum()), "short_exposure": float(-w[w < 0].sum()),
         "components": components(rets, w, window),
         "horizon": horizon_risk(rp),
+        "ride_out": ride_out(value, list(dates), *(long or (None, None))),
         "correlation": corr.tolist(),
         "series": {
             "dates": list(dates), "value": value.tolist(), "drawdown": dd.tolist(),

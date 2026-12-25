@@ -12,3 +12,7 @@ add_executable(qre_serve qre_serve.cpp)
 target_link_libraries(qre_serve PRIVATE qre qre_warnings Threads::Threads)
 add_executable(qre_load qre_load.cpp)
 target_link_libraries(qre_load PRIVATE qre qre_warnings Threads::Threads)
+
+#Fixed workloads for the CI performance gate, tools/perf_gate.py (Phase 39)
+add_executable(qre_perf qre_perf.cpp)
+target_link_libraries(qre_perf PRIVATE qre qre_warnings)

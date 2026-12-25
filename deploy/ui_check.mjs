@@ -7,7 +7,7 @@
 // the dark theme (Phase 29), importing from a file, a pasted table and a screenshot (Phase 30), sliders
 // recomputed in the page by WebAssembly (Phase 31), the portfolio weather (Phase 32), the track record (Phase 33), the factor
 // breakdown (Phase 34), the link network (Phase 35), the playable
-// explainers (Phase 36), the plain-English summary, explanations open and close, the tabs switch, the Simple /
+// explainers (Phase 36), riding out a bad month, the comfort slider and watching a portfolio (Phase 37), sharing a card as a picture and a link and a swipe that follows the finger (Phase 38), the plain-English summary, explanations open and close, the tabs switch, the Simple /
 // Expert choice survives a reload, the ticker box finds companies by name, the glossary searches, phones see the
 // answer before the form, the browser logs no errors, and axe-core finds no serious accessibility problems.
 // Exit code 0 if every check passes.
@@ -337,6 +337,122 @@ await check("the explainer drops the days in and moves the line", async () => {
   must(a !== b && /past days lost more than the line/.test(b), `sentence ${b}`);
   const note = await axe(page, "explainer");
   return `${b.split(",")[0]}; ${note}`;
+});
+
+// Phase 37: a bad month and what holding on looked like, then comfort against reward, both from the same days
+await check("riding out a bad month, and the comfort slider", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: "Could you ride out a bad month?" }).click();
+  const holds = await page.locator(".hold").count();
+  must(holds >= 3, `${holds} holding periods`);
+  const downs = (await page.locator(".hold-v b").allInnerTexts()).map((x) => Number(x.replace("%", "")));
+  must(downs.every((d) => d >= 0 && d <= 100) && downs[downs.length - 1] <= downs[0], `down shares ${downs.join(", ")}`);
+  const month = await page.locator(".card .big span").first().innerText();
+  await page.getByRole("tab", { name: "How much swing is right for you?" }).click();
+  const bad = page.locator(".cm-grid b").first();
+  await bad.waitFor({ timeout: 30000 });
+  const b0 = await bad.innerText();
+  let posts = 0;
+  const count = (req) => { if (req.method() === "POST") posts++; };
+  page.on("request", count);
+  await page.locator("#cm-share").fill("60");
+  await page.waitForTimeout(100);
+  page.off("request", count);
+  const b1 = await bad.innerText();
+  const n = (x) => Number(x.replace(/[^0-9]/g, ""));
+  must(n(b1) < n(b0), `bad day ${b0} → ${b1} with 60% in bonds`);
+  must(posts === 0, `${posts} requests while sliding`);
+  await page.getByRole("radio", { name: "Medium-term bonds" }).click();
+  await page.locator(".cm-grid b").first().waitFor({ timeout: 30000 });
+  const note = await axe(page, "comfort");
+  return `bad month ${month}; ${downs.join("/")}% of holds down; bad day ${b0} → ${b1} at 60% bonds; ${note}`;
+});
+
+await check("watching a portfolio shows it on the welcome screen", async () => {
+  await page.goto(url);
+  await page.evaluate(() => localStorage.removeItem("qre-watch"));
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: "What next" }).click();
+  await page.getByRole("radio", { name: "10%" }).click();
+  await page.getByRole("button", { name: "Watch this portfolio" }).click();
+  await page.getByText("Watching.").waitFor({ timeout: 30000 });
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("qre-watch")));
+  must(stored.length === 1 && stored[0].move === 0.1 && stored[0].base.bad > 0, `stored ${JSON.stringify(stored).slice(0, 120)}`);
+  //pretend the bad day was half as big when watching started: the welcome screen must flag it
+  await page.evaluate(() => { const w = JSON.parse(localStorage.getItem("qre-watch")); w[0].base.bad /= 2; localStorage.setItem("qre-watch", JSON.stringify(w)); });
+  await page.goto(url);
+  const row = page.locator(".watchrow");
+  await row.locator(".watchnum b").waitFor({ timeout: 30000 });
+  const text = await row.innerText();
+  must(/Riskier/.test(text) && /▲ 100%/.test(text) && (await row.getAttribute("role")) === "alert", `row: ${text.replace(/\s+/g, " ")}`);
+  const note = await axe(page, "watch list");
+  await row.getByRole("button", { name: "Stop watching" }).click();
+  must((await page.locator(".watchrow").count()) === 0, "still listed after stopping");
+  return `${text.replace(/\s+/g, " ").slice(0, 90)}; ${note}`;
+});
+
+// Phase 38: a card becomes a picture and a link; the link opens the same story at the same card
+await check("a card is shared as a picture and a link", async () => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Show me an example" }).click();
+  await page.locator(".card .big").first().waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: "Could you ride out a bad month?" }).click();
+  await page.getByRole("button", { name: "Share this card" }).click();
+  const img = page.locator("img.shareimg");
+  await img.waitFor();
+  const hidden = await img.getAttribute("src");
+  const size = await img.evaluate((el) => [el.naturalWidth, el.naturalHeight]);
+  must(size[0] === 1200 && size[1] === 630 && hidden.startsWith("data:image/png"), `picture ${size.join("x")}`);
+  const link0 = await page.locator("input.sharelink").inputValue();
+  await page.getByLabel("Show my dollar amounts").check();
+  await page.waitForFunction((h) => document.querySelector("img.shareimg").src !== h, hidden);
+  const link1 = await page.locator("input.sharelink").inputValue();
+  const body = (l) => JSON.parse(Buffer.from(new URL(l).searchParams.get("story").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
+  must(body(link0).v === undefined && body(link1).v > 0 && body(link1).k === "ride", `links ${JSON.stringify(body(link0))} / ${JSON.stringify(body(link1))}`);
+  const note = await axe(page, "share sheet");
+  await page.getByRole("button", { name: "Close" }).click();
+  const other = await context.newPage();
+  watch(other);
+  await other.goto(link0);
+  await other.locator(".card h2").first().waitFor({ timeout: 90000 });
+  const title = await other.locator(".card h2").first().innerText();
+  must(title === "Could you ride out a bad month?" && !(await other.url()).includes("story="), `opened at "${title}", ${other.url()}`);
+  await other.close();
+  return `1200x630 PNG, amount only when shown, link reopens "${title}"; ${note}`;
+});
+
+await check("a swipe turns the card, but not on a slider", async () => {
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  const p = await phone.newPage();
+  watch(p);
+  await p.goto(url);
+  await p.getByRole("button", { name: "Show me an example" }).click();
+  await p.locator(".card .big").first().waitFor({ timeout: 90000 });
+  const swipe = (sel, dx) => p.evaluate(([sel, dx]) => {
+    const el = document.querySelector(sel), b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const fire = (type, cx) => el.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: 7, clientX: cx, clientY: y, bubbles: true, isPrimary: true }));
+    fire("pointerdown", x); for (let k = 1; k <= 8; k++) fire("pointermove", x + dx * k / 8); fire("pointerup", x + dx);
+  }, [sel, dx]);
+  const at = async () => (await p.locator(".flownav .caption").innerText()).split(" ")[0];
+  await swipe(".card h2", -160);
+  await p.waitForTimeout(150);
+  const a = await at();
+  await swipe(".card h2", 160);
+  await p.waitForTimeout(150);
+  const b = await at();
+  await p.getByRole("tab", { name: "How much swing is right for you?" }).click();
+  await p.locator("#cm-share").waitFor({ timeout: 30000 });
+  const c0 = await at();
+  await swipe("#cm-share", -160);
+  await p.waitForTimeout(150);
+  const c1 = await at();
+  await phone.close();
+  must(a === "2" && b === "1", `swipes went to ${a}, then ${b}`);
+  must(c0 === c1, `a swipe on the slider turned the card (${c0} → ${c1})`);
+  return `left → card ${a}, right → card ${b}, slider keeps card ${c1}`;
 });
 
 // Phase 33: the track record opens from the header: the live record's check and the 20-year replay

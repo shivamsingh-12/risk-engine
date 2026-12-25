@@ -88,6 +88,8 @@ const GLOSSARY = {
   greek_theta: ["Theta", "How much the position gains or loses as one trading day passes, with nothing else changing. Bought options lose value over time; sold options earn it."],
   full_reval: ["Full repricing", "Working out each option's value again in every scenario, instead of approximating the change from its Greeks. Slower, but right for large moves."],
   cornish_fisher: ["Cornish-Fisher", "A correction that bends the normal distribution's quantile for skew and fat tails. It works for mild skew and breaks down for strongly one-sided books such as bought straddles."],
+  holding_period: ["Holding period", "How long you keep an investment before selling. Over a day almost anything can happen; over years the ups and downs tend to even out, but not always: some falls took years to recover."],
+  safer_part: ["Safer part", "Money in short-term US government bonds (SHY, close to cash that earns interest) or medium-term ones (IEF). Both swing far less than stocks, but they earn less in the long run, and medium-term bonds can fall when interest rates jump, as in 2022."],
   tails: ["Skewness and excess kurtosis", "Skewness below 0: large losses are more common than large gains. Excess kurtosis above 0: extreme days happen more often than a bell curve predicts."],
 };
 
@@ -1541,7 +1543,7 @@ function Bars({ rows, value, unit = "money" }) {
 }
 
 // ---- step 1: the portfolio
-function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios, sample, last, onResume, plan, setPlan }) {
+function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios, sample, last, onResume, plan, setPlan, onWatch }) {
   const [own, setOwn] = useState(false);
   const [rows, setRows] = useState([{ ticker: "", weight: "" }, { ticker: "", weight: "" }]);
   const options = (status && status.tickers) || [];
@@ -1583,6 +1585,7 @@ function Welcome({ examples, status, onPick, onTell, onExample, savedPortfolios,
       </div>
       <${Preview} sample=${sample} />
     </div>
+    <${Watches} onOpen=${onWatch} />
     ${last ? html`<div class="resume" role="region" aria-label="Pick up where you left off">
       <span><b>Welcome back.</b> Pick up where you left off: ${last.pick.name}, ${money(last.plan.value)}.</span>
       <button type="button" class="run" onClick=${onResume}>See my story again →</button></div>` : null}
@@ -2006,11 +2009,16 @@ const FORMULA = {
   worse: "Expected Shortfall (the average past the line): ES_c = E[L | L ≥ VaR_c]\nOver h days, bootstrap: draw h past days with replacement, value = Π (1 + r), repeat 20,000 times; the (1 − c) quantile of the ends.",
   crisis: "Replay with today's weights w, held without trading: V_t = (1 − Σ w_i) + Σ w_i Π_{s≤t} (1 + r_i,s)\nA holding too young for the crisis moves as its beta times the market that day\nDrawdown_t = 1 − V_t / max_{s≤t} V_s",
 };
+FORMULA.ride = "A 1-in-20 month: L_21 = 1.645 · σ_EWMA · √21, with σ²_t+1 = 0.94 σ²_t + 0.06 r_t²\nShare of h-day holds that ended down: #{t : V_t+h < V_t} / (N − h), V = value of the portfolio\nDeepest fall: max_t (1 − V_t / max_{s≤t} V_s); recovery: first day after the low with V ≥ the old high";
+FORMULA.comfort = "Mix with a share s in the safer bond fund b: r_t(s) = (1 − s) Σ w_i r_i,t + s r_b,t (rebalanced daily)\nAverage year = (Π (1 + r_t))^(252 / T) − 1\nBad day = −Q_{1−c}(r(s)), from the same kernel as the sliders";
 const CODE = {
   bad: "// cpp/include/qre/kernel/scenario.hpp (the same code runs here, as WebAssembly)\nconst double h = (T - 1) * confidence;\nconst int lo = (int)h;\nconst double a = select(scratch, T, lo);          // lo-th smallest loss\ndouble b = a; /* … the next one up … */\nconst double var = a + (h - lo) * (b - a);",
   worse: "// the futures (static/app.js, FanPlay)\nfor (p = 0; p < 20000; p++) {\n  v = 1;\n  for (d = 0; d < h; d++) v *= 1 + returns[floor(rnd() * returns.length)];\n  ends.push(v);\n}\nends.sort(); cut = ends[floor((1 - c) * ends.length)];",
   crisis: "# python_reference/qre/risk/stress.py, replay()\ngrowth = np.vstack([np.ones(r.shape[1]), np.cumprod(1.0 + r, axis=0)])\nvalue = 1.0 - w.sum() + growth @ w      # weights not summing to 1: the rest is cash\npeak = np.maximum.accumulate(value)\nmax_drawdown = (1.0 - value / peak).max()",
 };
+
+CODE.ride = "# python_reference/qre/web/analytics.py, ride_out()\newma_now = float(ew.ewma_vol_path(r)[-1])\nloss_q = 1.6448536269514722 * ewma_now * math.sqrt(21)\nfor h, label in holds:\n    x = lv[h:] / lv[:-h] - 1.0      # every overlapping h-day hold\n    down_share = float((x < 0).mean())";
+CODE.comfort = "// static/app.js, ComfortMix\nfor (let k = 0; k <= 100; k++) {\n  const s = k / 100;\n  w = holdings.map((x) => (1 - s) * x); w[bond] += s;\n  const x = kernel.risk(w, c, 1);          // C++ as WebAssembly\n  pts.push({ s, bad: x.var * value, annual: cagr(returnsOf(w)) });\n}";
 
 function HowPanel({ card, detail }) {
   const [layer, setLayer] = useState("plain");
@@ -2023,6 +2031,180 @@ function HowPanel({ card, detail }) {
     ${detail === "all" && FORMULA[card.key] ? html`<${Segmented} label="Show" id=${"layer-" + card.key} value=${layer} onChange=${setLayer}
         options=${[["plain", "In plain words"], ["formula", "The formula"], ["code", "The code"]]} />` : null}
     ${layer === "plain" || detail !== "all" ? html`<p>${card.how}</p>` : layer === "formula" ? html`<pre class="formula">${FORMULA[card.key]}</pre>` : html`<pre class="code">${CODE[card.key]}</pre>`}
+  </section>`;
+}
+
+
+// ------------------------------------------------------------------ Phase 37: what's in it for you
+// Shared by the comfort slider and the watch list: the past daily returns of some holdings, from /api/scenarios
+async function pastReturns(tickers, years, source) {
+  const d = await api("POST", "/api/scenarios", { holdings: tickers.map((t) => ({ ticker: t, weight: 1 })), years, source });
+  return { R: window.QreEngine.decodeReturns(d.returns, d.rows, d.cols), rows: d.rows, cols: d.cols, tickers: d.tickers, dates: d.dates };
+}
+const { portfolioReturns, ewmaPath, growth: growthStats } = window.QreEngine.stats;
+const Z95 = 1.6448536269514722;
+const filteredBadDay = (r, c, es) => { const x = window.QreEngine.stats.filteredVaR(r, c); return es ? x.es : x.var; };
+
+const SAFE = { SHY: "Short-term government bonds (close to cash)", IEF: "Medium-term government bonds" };
+// Comfort against reward: move part of the money into a safer holding and watch the bad day, a bad month, the
+// average year and the deepest fall change together. The bad day comes from the WebAssembly scenario kernel.
+function ComfortMix({ r, caution, detail }) {
+  const cfg = CAUTION[caution];
+  const value = r.input.value;
+  const [safe, setSafe] = useState(r.input.tickers.includes("SHY") ? "IEF" : "SHY");
+  const [share, setShare] = useState(0);
+  const [curve, setCurve] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    let gone = false;
+    setCurve(null); setErr(null);
+    (async () => {
+      try {
+        const tick = r.input.tickers.includes(safe) ? r.input.tickers : [...r.input.tickers, safe];
+        const [eng, d] = await Promise.all([loadEngine(), pastReturns(tick, r.input.years, r.input.source)]);
+        if (gone) return;
+        const kernel = eng.bind(d.R, d.rows, d.cols);
+        const js = d.tickers.indexOf(safe);
+        const t0 = performance.now();
+        const pts = [];
+        for (let k = 0; k <= 100; k++) {
+          const s = k / 100;
+          const w = new Float64Array(d.cols);
+          r.input.tickers.forEach((t, i) => { w[d.tickers.indexOf(t)] += (1 - s) * r.input.weights[i]; });
+          w[js] += s;
+          const x = kernel.risk(w, cfg.c, 1);
+          const rp = portfolioReturns(d.R, d.rows, d.cols, w);
+          const g = growthStats(rp), ew = ewmaPath(rp);
+          pts.push({ s, bad: (cfg.es ? x.es : x.var) * value, month: Z95 * ew[rp.length] * Math.sqrt(21) * value, annual: g.annual, fall: g.fall });
+        }
+        setCurve({ pts, rows: d.rows, ms: performance.now() - t0, kind: kernel.kind });
+      } catch (e) { if (!gone) setErr(e.message || String(e)); }
+    })();
+    return () => { gone = true; };
+  }, [safe, caution, r.input.tickers.join(), r.input.weights.join()]);
+  if (err) return html`<p class="caption">The comfort slider could not start: ${err}</p>`;
+  const pick = html`<${Segmented} label="The safer part" id="cm-safe" value=${safe} onChange=${(v) => { setSafe(v); }}
+    options=${Object.keys(SAFE).filter((k) => !(r.input.tickers.length === 1 && r.input.tickers[0] === k)).map((k) => [k, k === "SHY" ? "Near-cash bonds" : "Medium-term bonds"])} />`;
+  if (!curve) return html`<div class="comfort">${pick}<p class="caption" role="status"><span class="spinner"></span> Replaying the past days with each mix…</p></div>`;
+  const P = curve.pts, cur = P[Math.round(share * 100)], base = P[0];
+  const W = 320, H = 92, pad = 6;
+  const line = (key, lo, hi) => P.map((p, k) => `${k ? "L" : "M"}${(pad + (W - 2 * pad) * p.s).toFixed(1)},${(H - pad - (H - 2 * pad) * (hi > lo ? (p[key] - lo) / (hi - lo) : 0.5)).toFixed(1)}`).join("");
+  const badHi = Math.max(...P.map((p) => p.bad)), annLo = Math.min(...P.map((p) => p.annual), 0), annHi = Math.max(...P.map((p) => p.annual), 0);
+  const x = pad + (W - 2 * pad) * share;
+  const diff = (a, b, f) => (Math.abs(a - b) < 1e-9 ? "" : ` (${a < b ? "▼" : "▲"} ${f(Math.abs(a - b))})`);
+  return html`<div class="comfort">
+    ${pick}
+    <label class="cm-slider" for="cm-share">How much to keep in the safer part: <b>${pct(share, 0)}</b></label>
+    <input id="cm-share" type="range" min="0" max="100" step="1" value=${Math.round(share * 100)}
+      aria-valuetext=${`${pct(share, 0)} in ${SAFE[safe].toLowerCase()}; bad day ${money(cur.bad)}, average year ${signed(cur.annual, 1)}`}
+      onInput=${(e) => setShare(Number(e.target.value) / 100)} />
+    <div class="cm-grid" aria-live="polite">
+      <div><span class="caption">${cfg.es ? "Very bad day" : "Bad day"}</span><b class="neg">${money(cur.bad)}</b><small>${diff(cur.bad, base.bad, money)}</small></div>
+      <div><span class="caption">A 1-in-20 month</span><b class="neg">${money(cur.month)}</b><small>${diff(cur.month, base.month, money)}</small></div>
+      <div><span class="caption">Average year, then</span><b class=${cur.annual >= 0 ? "pos" : "neg"}>${signed(cur.annual, 1)}</b><small>${money(cur.annual * value)} a year</small></div>
+      <div><span class="caption">Deepest fall, then</span><b class="neg">−${pct(cur.fall, 0)}</b><small>${diff(cur.fall, base.fall, (v) => pct(v, 0))}</small></div>
+    </div>
+    <svg class="cm-chart" viewBox=${`0 0 ${W} ${2 * H + 18}`} role="img" aria-label=${`As more goes into the safer part, the bad day falls from ${money(base.bad)} to ${money(P[100].bad)} and the average year changes from ${signed(base.annual, 1)} to ${signed(P[100].annual, 1)}.`}>
+      <text x=${W - pad} y="11" class="cm-lab" text-anchor="end">Bad day: ${money(base.bad)} → ${money(P[100].bad)}</text>
+      <g transform="translate(0,12)"><path d=${line("bad", 0, badHi)} class="cm-bad" /></g>
+      <text x=${W - pad} y=${H + 27} class="cm-lab" text-anchor="end">Average year: ${signed(base.annual, 1)} → ${signed(P[100].annual, 1)}</text>
+      <g transform=${`translate(0,${H + 18})`}><path d=${line("annual", annLo, annHi)} class="cm-ann" />
+        ${annLo < 0 ? html`<line x1=${pad} x2=${W - pad} y1=${H - pad - (H - 2 * pad) * (0 - annLo) / (annHi - annLo)} y2=${H - pad - (H - 2 * pad) * (0 - annLo) / (annHi - annLo)} class="cm-zero" />` : null}</g>
+      <line x1=${x} x2=${x} y1="12" y2=${2 * H + 18} class="cm-now" />
+      <text x=${pad} y=${2 * H + 16} class="cm-lab">0% safer</text><text x=${W - pad} y=${2 * H + 16} class="cm-lab" text-anchor="end">100%</text>
+    </svg>
+    <p class="caption">Less swing usually means less growth: this shows the trade, it doesn't pick a side. "Then" means over the same ${r.input.years} years, which won't repeat exactly.</p>
+    ${detail === "all" ? html`<p class="tech">101 mixes, ${curve.rows.toLocaleString()} days each, in ${fmtMs(curve.ms)} on this device (${curve.kind === "webassembly" ? "C++ kernel as WebAssembly" : "JavaScript fallback"}): historical ${level(cfg.c)}% ${cfg.es ? "ES" : "VaR"}; 1-in-20 month = 1.645 σ_EWMA √21 (Experiment 42); average year = CAGR of the daily-rebalanced mix; deepest fall = maximum drawdown.</p>` : null}
+  </div>`;
+}
+
+// Holding on: share of past holds that ended up and down, for each length
+function HoldBars({ holds, value }) {
+  return html`<div class="holds">${holds.map((h) => html`<div class="hold" key=${h.days}>
+    <span class="hold-k">${h.label}</span>
+    <div class="hold-bar" role="img" aria-label=${`${h.label}: ${pct(1 - h.down_share, 0)} of past holds ended up, ${pct(h.down_share, 0)} ended down`}>
+      <i class="down" style=${{ width: (100 * h.down_share) + "%" }}></i><i class="up" style=${{ width: (100 * (1 - h.down_share)) + "%" }}></i></div>
+    <span class="hold-v"><b class="neg">${pct(h.down_share, 0)}</b> down</span>
+    <span class="hold-m caption">typical ${signed(h.median, 0)}</span>
+  </div>`)}
+  <p class="caption hold-legend"><span class="wi-key bad"></span> ended below where it started · <span class="wi-key up"></span> ended above</p></div>`;
+}
+const months = (days) => { const m = Math.round(days / 21); return m < 1 ? `${days} trading days` : m === 1 ? "about a month" : m < 24 ? `about ${m} months` : `about ${Math.round(m / 12 * 10) / 10} years`; };
+
+// Watching a portfolio: kept on this device. On a later visit the welcome screen works out the bad day again from
+// the newest prices (filtered historical simulation) and says if it moved by more than the chosen amount.
+const WATCH_KEY = "qre-watch";
+const loadWatches = () => { try { const w = JSON.parse(store.get(WATCH_KEY) || "[]"); return Array.isArray(w) ? w.filter((x) => x && x.pick && x.base) : []; } catch (e) { return []; } };
+const saveWatches = (ws) => store.set(WATCH_KEY, JSON.stringify(ws.slice(0, 5)));
+const watchId = (pick) => pick.holdings.map((h) => `${h.ticker}:${h.weight}`).join(",");
+async function badDayNow(tickers, weights, years, source, caution) {
+  const d = await pastReturns(tickers, years, source);
+  const w = new Float64Array(d.cols);
+  tickers.forEach((t, i) => { w[d.tickers.indexOf(t)] += weights[i]; });
+  const cfg = CAUTION[caution];
+  return { bad: filteredBadDay(portfolioReturns(d.R, d.rows, d.cols, w), cfg.c, cfg.es), date: d.dates[d.dates.length - 1] };
+}
+
+function WatchButton({ pick, plan, r }) {
+  const id = watchId(pick);
+  const [list, setList] = useState(loadWatches);
+  const mine = list.find((w) => w.id === id);
+  const [move, setMove] = useState(mine ? mine.move : 0.2);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const start = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const b = await badDayNow(r.input.tickers, r.input.weights, r.input.years, r.input.source, plan.caution);
+      const w = { id, pick: { name: pick.name, source: pick.source, holdings: pick.holdings }, plan: { value: Number(plan.value), caution: plan.caution, years: plan.years },
+        tickers: r.input.tickers, weights: r.input.weights, years: r.input.years, source: r.input.source, move, base: b, since: b.date };
+      const next = [w, ...list.filter((x) => x.id !== id)].slice(0, 5);
+      saveWatches(next); setList(next);
+    } catch (e) { setErr(e.message || String(e)); } finally { setBusy(false); }
+  };
+  const stop = () => { const next = list.filter((x) => x.id !== id); saveWatches(next); setList(next); };
+  return html`<div class="watch" role="group" aria-label="Keep an eye on this portfolio">
+    ${mine ? html`<p><b>Watching.</b> Next time you open qre, we'll check the newest prices and tell you if the bad day has moved by more than ${pct(mine.move, 0)} since ${mine.since}.
+        <button type="button" class="link" onClick=${stop}>Stop watching</button></p>`
+      : html`<p><b>Keep an eye on it?</b> We'll check the newest prices each time you open qre, and tell you if the bad day moves by more than:</p>
+        <${Segmented} label="Tell me when it moves by" id="watch-move" value=${String(move)} onChange=${(v) => setMove(Number(v))}
+          options=${[["0.1", "10%"], ["0.2", "20%"], ["0.3", "30%"]]} />
+        <button type="button" class="secondary" disabled=${busy} onClick=${start}>${busy ? "Saving…" : "Watch this portfolio"}</button>
+        <p class="caption">Kept in this browser only, not sent anywhere.</p>`}
+    ${err ? html`<p class="caption" role="alert">Couldn't start watching: ${err}</p>` : null}
+  </div>`;
+}
+
+function Watches({ onOpen }) {
+  const [list, setList] = useState(loadWatches);
+  const [now, setNow] = useState({});
+  useEffect(() => {
+    let gone = false;
+    list.forEach((w) => {
+      badDayNow(w.tickers, w.weights, w.years, w.source, w.plan.caution)
+        .then((x) => { if (!gone) setNow((n) => ({ ...n, [w.id]: x })); })
+        .catch((e) => { if (!gone) setNow((n) => ({ ...n, [w.id]: { error: e.message || String(e) } })); });
+    });
+    return () => { gone = true; };
+  }, [list.length]);
+  if (!list.length) return null;
+  const stop = (id) => { const next = list.filter((x) => x.id !== id); saveWatches(next); setList(next); };
+  return html`<section class="watches" aria-label="Portfolios you are watching">
+    <p class="eyebrow">Portfolios you're watching</p>
+    ${list.map((w) => {
+      const x = now[w.id], v = w.plan.value;
+      const ch = x && !x.error ? x.bad / w.base.bad - 1 : null;
+      const alert = ch != null && Math.abs(ch) >= w.move;
+      return html`<div key=${w.id} class=${"watchrow" + (alert ? (ch > 0 ? " up" : " down") : "")} role=${alert ? "alert" : null}>
+        <div><b>${w.pick.name}</b><span class="caption">${money(v)} · ${CAUTION[w.plan.caution].label}</span></div>
+        <div class="watchnum">${!x ? html`<span class="spinner"></span>` : x.error ? html`<span class="caption">couldn't check: ${x.error}</span>`
+          : html`${alert ? html`<b>${ch > 0 ? "Riskier" : "Calmer"}:</b> ` : html`<b>Steady:</b> `}bad day ${money(x.bad * v)}
+            <span class=${ch > 0 ? "neg" : "pos"}>${ch >= 0 ? "▲" : "▼"} ${pct(Math.abs(ch), 0)}</span>
+            <span class="caption">since ${w.since} (${money(w.base.bad * v)}), prices to ${x.date}</span>`}</div>
+        <div class="watchbtns"><button type="button" class="secondary small" onClick=${() => onOpen(w)}>See the story</button>
+          <button type="button" class="link small" onClick=${() => stop(w.id)}>Stop watching</button></div>
+      </div>`;
+    })}
   </section>`;
 }
 
@@ -2055,6 +2237,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       : html`On ${oneIn(c) - 1} trading days out of ${oneIn(c)}, this portfolio should lose less than <b>${money(head * value)}</b>. Every bar below is how many past days ended with that gain or loss; the red ones crossed the line.`,
     picture: html`<${DayHistogram} returns=${returns} value=${value} cut=${main.var * value} />`, terms: ["var", "confidence"],
     play: html`<${HistogramPlay} returns=${returns} value=${value} c0=${c} es=${!!cfg.es} />`,
+    share: { kind: "hist", returns, cut: main.var },
     how: `We looked at the last ${nDays.toLocaleString()} trading days of these holdings together. ${nModels} different methods each estimate the next day's loss from them, in their own way, and we combine their answers so no single method's blind spot decides.`,
     tech: `Combined ${level(c)}% ${cfg.es ? "Expected Shortfall" : "VaR"}, equal-weight average of ${r.risk.models.map((m) => MODEL_LABEL[m] || m).join(", ")}; ${nDays} daily returns, ${r.data.start} to ${r.data.end}.` });
 
@@ -2068,6 +2251,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       <ul class="days">${worstDays.map((d) => html`<li key=${d.date}><span>${d.date}</span><b class="neg">−${money(-d.return * value)}</b></li>`)}</ul></div>`,
     terms: ["es", "tails"],
     play: html`<${FanPlay} returns=${returns} value=${value} c=${c} />`,
+    share: { kind: "hist", returns, cut: main.var },
     how: "We take every past day that lost more than the line and average those losses, in each method, then combine them. It answers: if it's a bad day, how bad?",
     tech: `ES ${level(c)}% = mean loss beyond VaR ${level(c)}%; combined ES ${pct(main.es, 2)} against VaR ${pct(main.var, 2)} (ratio ${num(main.es / main.var, 2)}).` });
 
@@ -2117,10 +2301,37 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       numberNote: `${worst.name}, ${worst.from.slice(0, 7)} to ${worst.to.slice(0, 7)}`,
       text: html`Bad days pass; crises last months. Replaying the ${worst.name} on today's holdings loses <b>${money(-worst.total_return * value)}</b>, ${num(-worst.total_return / main.var, 0)} bad days' worth, held through without selling.`,
       picture: html`<${Bars} rows=${rows} value=${value} />`, terms: ["stress", "drawdown"],
+      share: { kind: "rows", rows: rows.map((x) => ({ k: x.k, v: x.v, bad: x.v < 0 })) },
       play: worst.value && worst.value.length > 2 ? html`<${CrisisPlay} scen=${worst} value=${value} />` : null,
       how: "We took how each holding actually moved from the start of the crisis to its low point, and applied those moves to today's amounts. A holding too young for that crisis is stood in for by a similar fund.",
       tech: `${scen.length} historical scenarios; worst: ${worst.name} ${worst.from} to ${worst.to}, total return ${pct(worst.total_return, 1)} with today's weights.` });
   }
+
+  //Phase 37: could you ride out a bad month, and what holding on has looked like
+  const ro = r.analytics.ride_out;
+  if (ro && ro.month && ro.holds && ro.holds.length) {
+    const yr = ro.holds.find((h) => h.days === 252) || ro.holds[ro.holds.length - 1];
+    const f = ro.fall;
+    cards.push({ key: "ride", title: "Could you ride out a bad month?", number: ro.month.loss_q * value, numberClass: "neg",
+      numberNote: "a 1-in-20 month, with markets as they are now",
+      text: html`About one month in 20, this portfolio could lose <b>${money(ro.month.loss_q * value)}</b> or more.${" "}
+        ${ratio > 1.15 ? html`That is more than usual because markets are rough right now: over these ${r.input.years} years, 1 month in 20 lost more than ${money(ro.month.hist_q * value)}, and the worst lost ${money(ro.month.worst * value)}. `
+          : ratio < 0.85 ? html`That is less than usual because markets are calm right now, and calm can end suddenly: over these ${r.input.years} years, 1 month in 20 lost more than ${money(ro.month.hist_q * value)}, and the worst lost ${money(ro.month.worst * value)}. `
+          : html`The worst month in these ${r.input.years} years lost ${money(ro.month.worst * value)}. `}Holding on has usually helped: since ${ro.long_start.slice(0, 4)}, <b>${pct(yr.down_share, 0)}</b> of ${yr.label} holds ended below where they started.${" "}
+        ${f ? (f.recovered ? html`The deepest fall, ${pct(f.depth, 0)} from ${f.peak.slice(0, 7)}, took ${months(f.fall_days)} to hit bottom and ${months(f.recover_days)} to climb back.`
+          : html`The deepest fall, ${pct(f.depth, 0)} from ${f.peak.slice(0, 7)}, has not fully recovered: it is still ${pct(f.now_below_peak, 0)} below that high.`) : null}`,
+      picture: html`<${HoldBars} holds=${ro.holds} value=${value} />`, terms: ["holding_period", "drawdown"],
+      share: { kind: "holds", holds: ro.holds },
+      how: `The bad month starts from how much this portfolio swings right now, with the most recent days counting most, and scales it up to a month. We tested that on 18 years of real prices: it was crossed in 5.0% of later months, as a 1-in-20 figure should be. The bars use every start day since ${ro.long_start.slice(0, 4)} (${num(ro.long_years, 0)} years of prices). For each one we checked whether the portfolio was up or down after a month, half a year, a year and three years. Overlapping holds share most of their days, so treat the bars as a rough guide.`,
+      tech: `1-in-20 month = 1.645 × EWMA(0.94) daily vol ${pct(ro.month.ewma_daily, 2)} × √21 = ${pct(ro.month.loss_q, 1)} (overlapping 21-day 5% quantile of the window: ${pct(ro.month.hist_q, 1)}; Experiment 42: breach rate 5.0% vs 6.6%, 2008/2020/2022 8.1% vs 15.7%). Holds from ${ro.long_start} to ${ro.long_end}: ${ro.holds.map((h) => `${h.label} ${h.windows} windows (~${h.separate} separate)`).join(", ")}. Deepest fall ${f ? `${pct(f.depth, 1)} ${f.peak} → ${f.trough}` : "none"}.` });
+  }
+
+  //Phase 37: comfort against reward
+  cards.push({ key: "comfort", title: "How much swing is right for you?", number: null,
+    text: html`Moving part of the money into government bonds makes the bad days smaller, and usually the good years smaller too. Slide to see both sides of that trade for this portfolio, in your own amounts.`,
+    picture: html`<${ComfortMix} r=${r} caution=${caution} detail=${detail} />`, terms: ["safer_part", "var"],
+    how: `For each of 101 mixes, from none in the safer part to all of it, we replay the same ${nDays.toLocaleString()} past days. That gives the bad day, a bad month, the average year and the deepest fall. It runs on your own device. The bad day uses only the past days themselves (one of the story's methods), so it can differ from the story's first number.`,
+    tech: "Bad day: historical simulation in the scenario kernel (WebAssembly); bonds via SHY or IEF daily returns from /api/scenarios, daily rebalanced." });
 
   if (top && assets.length > 1) {
     const rows = [...assets].sort((a, b) => b.risk_contribution - a.risk_contribution).slice(0, 8);
@@ -2131,6 +2342,7 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
         ? html`<b>${top.ticker}</b> is ${pct(top.weight, 0)} of the money but ${pct(top.risk_contribution, 0)} of the day-to-day swings. Holdings that move a lot, or together, take a bigger share of the risk than of the money.`
         : html`Each holding's share of the swings is close to its share of the money: no single position dominates.`,
       picture: html`<${ContributionBars} assets=${rows} />`, terms: ["risk_share", "diversification"],
+      share: { kind: "rows", rows: rows.slice(0, 6).map((a) => ({ k: a.ticker, v: a.risk_contribution, bad: a.risk_contribution - a.weight > 0.05, label: `${pct(a.weight, 0)} of money → ${pct(a.risk_contribution, 0)} of risk` })) },
       how: "A holding's share of the risk depends on how much it swings and how much it swings together with the others. Two holdings that fall on the same days add up to more risk than either alone.",
       tech: `Euler risk contributions to portfolio volatility (w_i · (Σw)_i / w'Σw); top: ${top.ticker} ${pct(top.risk_contribution, 1)} of risk on ${pct(top.weight, 1)} of value.` });
   }
@@ -2189,10 +2401,184 @@ function buildCards({ r, stress, opt, caution, detail = "more", onTry }) {
       tech: `Long-only minimum variance on ${opt.window_days} days (Ledoit-Wolf covariance); volatility ${pct(opt.current.vol, 1)} → ${pct(opt.suggested.vol, 1)}.` });
   }
   //"Just the gist": the four cards that matter most
-  return detail === "gist" ? cards.filter((k) => ["bad", "weather", "crisis", "where", "try", "calmer"].includes(k.key)) : cards;
+  return detail === "gist" ? cards.filter((k) => ["bad", "weather", "crisis", "ride", "comfort", "calmer"].includes(k.key)) : cards;
 }
 
-function StoryCard({ card, detail }) {
+
+// ------------------------------------------------------------------ Phase 38: share a card
+// A card becomes a 1200 x 630 picture (the size link previews use), drawn on a canvas from the card's own numbers,
+// so it needs no screenshot library and works under the page's Content-Security-Policy. Amounts are hidden by
+// default: the picture shows the share of the portfolio instead of dollars unless the visitor turns them on.
+const SHARE_W = 1200, SHARE_H = 630;
+const SHARE_INK = { bg: "#ffffff", ink: "#14181f", muted: "#5b6472", bad: "#c0322b", good: "#1d7a3e", soft: "#eef1f5", accent: "#2457d6", line: "#d9dee6" };
+function wrapText(ctx, text, maxW) {
+  const words = String(text).split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+// plain text of a card's htm sentence, for the picture
+function plainText(node) {
+  if (node == null || node === false) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plainText).join("");
+  if (node.props) return plainText(node.props.children);
+  return "";
+}
+function shareNumber(card, value, showMoney) {
+  if (card.number == null) return null;
+  if (card.numberFormat) return { text: card.numberFormat(card.number), note: card.numberNote };
+  const note = String(card.numberNote || "");
+  return showMoney ? { text: money(card.number), note }
+    : { text: pct(card.number / value, 1), note: note.includes("$") ? "of the portfolio" : `of the portfolio · ${note}` };
+}
+function drawShare(canvas, { card, pick, value, showMoney, dates }) {
+  const C = SHARE_INK, ctx = canvas.getContext("2d");
+  canvas.width = SHARE_W; canvas.height = SHARE_H;
+  const font = (w, px) => `${w} ${px}px Inter, "Segoe UI", system-ui, -apple-system, sans-serif`;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, SHARE_W, SHARE_H);
+  ctx.fillStyle = C.accent; ctx.fillRect(0, 0, SHARE_W, 10);
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = C.accent; ctx.font = font(700, 26); ctx.fillText("qre · Portfolio risk", 64, 66);
+  ctx.fillStyle = C.muted; ctx.font = font(500, 24);
+  const who = `${pick.name}${showMoney ? " · " + money(value) : ""}`;
+  ctx.fillText(who, SHARE_W - 64 - ctx.measureText(who).width, 66);
+  ctx.fillStyle = C.ink; ctx.font = font(700, 52);
+  let y = 140;
+  for (const l of wrapText(ctx, card.title, SHARE_W - 128).slice(0, 2)) { ctx.fillText(l, 64, y); y += 62; }
+  const n = shareNumber(card, value, showMoney);
+  const chart = card.share;
+  const textW = chart ? 560 : SHARE_W - 128;
+  if (n) {
+    ctx.fillStyle = card.numberClass === "neg" ? C.bad : card.numberClass === "pos" ? C.good : C.ink;
+    ctx.font = font(800, 96); ctx.fillText(n.text, 64, y + 70); y += 100;
+    ctx.fillStyle = C.muted; ctx.font = font(500, 26);
+    for (const l of wrapText(ctx, n.note || "", textW).slice(0, 2)) { ctx.fillText(l, 64, y + 10); y += 34; }
+    y += 10;
+  }
+  let words = plainText(card.text).replace(/\s+/g, " ").trim();
+  //without amounts, every dollar figure in the sentence becomes its share of the portfolio
+  if (!showMoney) words = words.replace(/\$([\d,]+(\.\d+)?)/g, (_, d) => `${pct(Number(d.replace(/,/g, "")) / value, 1)} of the portfolio`);
+  ctx.fillStyle = C.ink; ctx.font = font(400, 25);
+  const room = Math.max(1, Math.floor((SHARE_H - 90 - y) / 34));
+  const lines = wrapText(ctx, words, textW);
+  lines.slice(0, room).forEach((l, i) => ctx.fillText(i === room - 1 && lines.length > room ? l.replace(/\s*\S*$/, " …") : l, 64, y + 20 + i * 34));
+  if (chart) drawShareChart(ctx, chart, { x: 680, y: n ? 200 : 170, w: 456, h: 300 });
+  ctx.fillStyle = C.line; ctx.fillRect(64, SHARE_H - 70, SHARE_W - 128, 2);
+  ctx.fillStyle = C.muted; ctx.font = font(500, 21);
+  ctx.fillText(`Estimates from daily prices${dates ? ` ${dates[0]} to ${dates[1]}` : ""}. Not investment advice.`, 64, SHARE_H - 32);
+  const site = location.host || "qre";
+  ctx.fillText(site, SHARE_W - 64 - ctx.measureText(site).width, SHARE_H - 32);
+}
+function drawShareChart(ctx, ch, box) {
+  const C = SHARE_INK;
+  ctx.fillStyle = C.soft; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40, 18) : ctx.rect(box.x - 20, box.y - 20, box.w + 40, box.h + 40); ctx.fill();
+  if (ch.kind === "hist") {
+    const r = ch.returns, lo = Math.min(...r), hi = Math.max(...r), nb = 48, counts = new Array(nb).fill(0);
+    for (const x of r) counts[Math.min(nb - 1, Math.floor((x - lo) / (hi - lo) * nb))]++;
+    const top = Math.max(...counts), bw = box.w / nb;
+    //losses on the right, as on the card
+    counts.forEach((c, i) => {
+      const ret = lo + (i + 0.5) * (hi - lo) / nb;
+      ctx.fillStyle = -ret >= ch.cut ? C.bad : C.muted;
+      const h = (box.h - 20) * c / top;
+      ctx.fillRect(box.x + (box.w - (i + 1) * bw), box.y + box.h - h, bw - 2, h);
+    });
+    const cx = box.x + box.w - ((-ch.cut - lo) / (hi - lo)) * box.w;
+    ctx.strokeStyle = C.bad; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(cx, box.y); ctx.lineTo(cx, box.y + box.h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = C.muted; ctx.font = `500 18px system-ui, sans-serif`; ctx.fillText("gains", box.x, box.y + box.h + 6 + 12); const t = "losses"; ctx.fillText(t, box.x + box.w - ctx.measureText(t).width, box.y + box.h + 18);
+  } else if (ch.kind === "rows") {
+    const rows = ch.rows.slice(0, 6), max = Math.max(...rows.map((r) => Math.abs(r.v)), 1e-9), rh = box.h / rows.length;
+    rows.forEach((r, i) => {
+      const y = box.y + i * rh;
+      ctx.fillStyle = C.ink; ctx.font = `600 20px system-ui, sans-serif`;
+      ctx.fillText(r.k.length > 24 ? r.k.slice(0, 23) + "…" : r.k, box.x, y + 22);
+      ctx.fillStyle = C.muted; ctx.font = `600 18px system-ui, sans-serif`;
+      const lab = r.label || pct(r.v, 0); ctx.fillText(lab, box.x + box.w - ctx.measureText(lab).width, y + 22);
+      ctx.fillStyle = r.bad ? C.bad : C.accent;
+      ctx.fillRect(box.x, y + 30, box.w * Math.abs(r.v) / max, 12);
+    });
+  } else if (ch.kind === "holds") {
+    const rows = ch.holds, rh = box.h / rows.length;
+    rows.forEach((h, i) => {
+      const y = box.y + i * rh;
+      ctx.fillStyle = C.ink; ctx.font = `600 20px system-ui, sans-serif`; ctx.fillText(h.label, box.x, y + 22);
+      const lab = `${pct(h.down_share, 0)} down`; ctx.fillStyle = C.bad; ctx.fillText(lab, box.x + box.w - ctx.measureText(lab).width, y + 22);
+      ctx.fillStyle = C.bad; ctx.fillRect(box.x, y + 34, box.w * h.down_share, 16);
+      ctx.fillStyle = C.good; ctx.fillRect(box.x + box.w * h.down_share, y + 34, box.w * (1 - h.down_share), 16);
+    });
+  }
+}
+// The link that reopens the same story: the holdings, the caution and the card; the amount only if shown
+const b64url = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+function storyLink({ pick, plan, card, showMoney }) {
+  const body = { n: pick.name, h: pick.holdings.map((h) => [h.ticker, h.weight]), c: plan.caution, k: card ? card.key : undefined };
+  if (showMoney) body.v = Number(plan.value);
+  return `${location.origin}${location.pathname}?story=${b64url(JSON.stringify(body))}`;
+}
+function readStoryLink(search) {
+  try {
+    const raw = new URLSearchParams(search).get("story");
+    if (!raw) return null;
+    const b = JSON.parse(unb64url(raw));
+    if (!b || !Array.isArray(b.h) || !b.h.length || b.h.length > 25) return null;
+    const holdings = b.h.filter((x) => Array.isArray(x) && typeof x[0] === "string" && /^[A-Za-z0-9.\-^=]{1,15}$/.test(x[0]) && isFinite(Number(x[1])))
+      .map(([t, w]) => ({ ticker: t.toUpperCase(), weight: Number(w) }));
+    if (!holdings.length) return null;
+    return { name: String(b.n || "Shared portfolio").slice(0, 60), holdings, caution: CAUTION[b.c] ? b.c : null,
+      value: Number(b.v) > 0 ? Number(b.v) : null, card: typeof b.k === "string" ? b.k.slice(0, 20) : null };
+  } catch (e) { return null; }
+}
+
+function ShareSheet({ card, pick, plan, r, onClose }) {
+  const [showMoney, setShowMoney] = useState(false);
+  const [img, setImg] = useState(null);
+  const [note, setNote] = useState("");
+  const canvas = useRef(null);
+  useEffect(() => {
+    const c = canvas.current || (canvas.current = document.createElement("canvas"));
+    drawShare(c, { card, pick, value: r.input.value, showMoney, dates: [r.data.start, r.data.end] });
+    setImg(c.toDataURL("image/png"));
+  }, [showMoney, card.key]);
+  const link = storyLink({ pick, plan, card, showMoney });
+  const file = `qre-${card.key}.png`;
+  const blob = () => new Promise((res) => canvas.current.toBlob(res, "image/png"));
+  const canShareFiles = typeof navigator !== "undefined" && navigator.canShare && typeof File === "function"
+    && navigator.canShare({ files: [new File([""], file, { type: "image/png" })] });
+  const share = async () => {
+    try {
+      const f = new File([await blob()], file, { type: "image/png" });
+      await navigator.share({ files: [f], title: card.title, text: `${card.title}: ${pick.name}`, url: link });
+      setNote("Shared.");
+    } catch (e) { if (e && e.name !== "AbortError") setNote("Sharing didn't work here; download the picture instead."); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setNote("Link copied."); }
+    catch (e) { setNote("Copying is blocked here; select the link below and copy it."); }
+  };
+  return html`<${Modal} label="Share this card" onClose=${onClose}>
+    <div class="share">
+      ${img ? html`<img class="shareimg" src=${img} alt=${`Picture of the card "${card.title}"${showMoney ? "" : ", amounts hidden"}`} />` : null}
+      <label class="check"><input type="checkbox" checked=${showMoney} onChange=${(e) => setShowMoney(e.target.checked)} /> Show my dollar amounts</label>
+      <p class="caption">${showMoney ? "The picture and the link include how much you invested." : "Amounts are hidden: the picture shows shares of the portfolio, and the link leaves the amount out."}</p>
+      <div class="sharebtns">
+        ${canShareFiles ? html`<button type="button" class="run" onClick=${share}>Share…</button>` : null}
+        <a class=${canShareFiles ? "secondary btnlink" : "run btnlink"} href=${img || "#"} download=${file}>Download the picture</a>
+        <button type="button" class="secondary" onClick=${copy}>Copy a link to this story</button>
+      </div>
+      <input class="sharelink" readOnly value=${link} aria-label="Link to this story" onFocus=${(e) => e.target.select()} />
+      <p class="caption">The link opens the same story for these holdings${showMoney ? " and this amount" : ""}, worked out again from the newest prices. It includes the holdings and their weights.</p>
+      <p class="caption" role="status">${note}</p>
+    </div>
+  <//>`;
+}
+
+function StoryCard({ card, detail, onShare }) {
   const n = useCountUp(card.number);
   const fmt = card.numberFormat || ((x) => money(x));
   return html`<article class="card">
@@ -2202,17 +2588,50 @@ function StoryCard({ card, detail }) {
     <div class="picture">${card.picture}</div>
     ${detail !== "gist" && card.how ? html`<${HowPanel} card=${card} detail=${detail} />` : null}
     ${detail === "all" && card.tech ? html`<p class="tech">${card.tech}</p>` : null}
-    <${Explain} terms=${card.terms} />
+    <div class="cardfoot"><${Explain} terms=${card.terms} />
+      ${onShare ? html`<button type="button" class="link sharebtn" onClick=${() => onShare(card)}>Share this card</button>` : null}</div>
   </article>`;
 }
 
-function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan }) {
+//Phase 38: a swipe that follows the finger. Touches that start on a slider, button, link or form field are theirs,
+//not the story's (before, dragging a slider on a phone could also turn the card).
+const SWIPE_SKIP = "input, select, textarea, button, a, label, [role=slider], .play, .cm-chart, svg.net";
+function useSwipe(next, back, canNext, canBack) {
+  const st = useRef(null);
+  const [dx, setDx] = useState(0);
+  const onPointerDown = (e) => {
+    if (e.pointerType !== "touch" || (e.target.closest && e.target.closest(SWIPE_SKIP))) return;
+    st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, axis: null };
+  };
+  const onPointerMove = (e) => {
+    const s = st.current;
+    if (!s || e.pointerId !== s.id) return;
+    const ddx = e.clientX - s.x, ddy = e.clientY - s.y;
+    if (!s.axis && Math.hypot(ddx, ddy) > 10) s.axis = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? "x" : "y";
+    if (s.axis !== "x") return;
+    //resist at the ends
+    const edge = (ddx < 0 && !canNext) || (ddx > 0 && !canBack);
+    setDx(edge ? ddx / 4 : ddx);
+  };
+  const end = (e) => {
+    const s = st.current;
+    st.current = null;
+    if (!s || (e && e.pointerId !== s.id)) return;
+    const d = e ? e.clientX - s.x : 0;
+    setDx(0);
+    if (s.axis === "x" && Math.abs(d) > 60) (d < 0 ? (canNext && next()) : (canBack && back()));
+  };
+  return { dx, handlers: { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: () => { st.current = null; setDx(0); } } };
+}
+
+function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onChangePlan, startAt }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(plan);
   const onTry = (a) => onApply({ ...a, label: "your mix" });
   const cards = useMemo(() => (r ? buildCards({ r, stress: extras.stress, opt: extras.opt, caution: plan.caution, detail, onTry }) : []), [r, extras, detail]);
-  const [i, setI] = useState(0);
+  const [i, setI] = useState(() => Math.max(0, startAt ? cards.findIndex((c) => c.key === startAt) : 0));
   useEffect(() => { setI((k) => Math.min(k, cards.length)); }, [cards.length]);
+  const [sharing, setSharing] = useState(null);
   const total = cards.length + 1;                   // the last card is the ending
   const next = () => setI((k) => Math.min(total - 1, k + 1));
   const back = () => setI((k) => Math.max(0, k - 1));
@@ -2222,13 +2641,11 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [total]);
-  const touch = useRef(null);
+  const swipe = useSwipe(next, back, i < total - 1, i > 0);
   const heading = useRef(null);
   useEffect(() => { if (heading.current) heading.current.focus(); }, [i]);
   const card = cards[i];
-  return html`<section class="flow story" aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`}
-      onTouchStart=${(e) => { touch.current = e.touches[0].clientX; }}
-      onTouchEnd=${(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60) (dx < 0 ? next : back)(); }}>
+  return html`<section class="flow story" aria-roledescription="story" aria-label=${`Risk story for ${pick.name}`} ...${swipe.handlers}>
     <div class="storybar">
       <button type="button" class="link storyplan" aria-expanded=${editing} onClick=${() => { setDraft(plan); setEditing(!editing); }}>
         ${pick.name} · ${money(r.input.value)} · ${CAUTION[plan.caution].label} <span aria-hidden="true">✎</span><span class="sr">change</span></button>
@@ -2241,8 +2658,9 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
       <div class="flownav"><button type="button" class="secondary" onClick=${() => setEditing(false)}>Cancel</button>
         <button type="button" class="run" disabled=${!(Number(draft.value) > 0)} onClick=${() => { setEditing(false); onChangePlan(draft); }}>Update the story</button></div>
     </div>` : null}
-    <div class="cardwrap" key=${i} ref=${heading} tabIndex="-1" aria-live="polite">
-      ${card ? html`<${StoryCard} card=${card} detail=${detail} />` : html`<article class="card end">
+    <div class=${"cardwrap" + (swipe.dx ? " dragging" : "")} key=${i} ref=${heading} tabIndex="-1" aria-live="polite"
+      style=${swipe.dx ? { transform: `translateX(${swipe.dx}px) rotate(${swipe.dx / 60}deg)`, opacity: Math.max(0.4, 1 - Math.abs(swipe.dx) / 600) } : null}>
+      ${card ? html`<${StoryCard} card=${card} detail=${detail} onShare=${setSharing} />` : html`<article class="card end">
         <h2>That's the story</h2>
         <p class="story-text">Everything here, and more, is in the full view: every model's figures, ten crises and your own what-ifs, options, other ways to weight the holdings, and a live market simulation.</p>
         <div class="endbtns">
@@ -2251,6 +2669,8 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
           <button type="button" class="secondary" onClick=${onRestart}>Try another portfolio</button>
           <button type="button" class="secondary" onClick=${() => setI(0)}>Start the story again</button>
         </div>
+        <${WatchButton} pick=${pick} plan=${plan} r=${r} />
+        <button type="button" class="link sharebtn" onClick=${() => setSharing({ key: "bad", ...cards[0] })}>Share this story</button>
         <p class="caption">From daily prices ${r.data.start} to ${r.data.end}. Past patterns can break: these are estimates, not predictions or investment advice.</p>
       </article>`}
     </div>
@@ -2259,6 +2679,7 @@ function Story({ pick, plan, r, extras, detail, onDone, onRestart, onApply, onCh
       <span class="caption" style=${{ margin: 0 }}>${i + 1} of ${total}</span>
       ${i < total - 1 ? html`<button type="button" class="run" onClick=${next}>Next →</button>` : html`<span></span>`}
     </div>
+    ${sharing ? html`<${ShareSheet} card=${sharing} pick=${pick} plan=${plan} r=${r} onClose=${() => setSharing(null)} />` : null}
   </section>`;
 }
 
@@ -2345,7 +2766,8 @@ function App() {
   const [flow, setFlow] = useState({ phase: 0, error: null, extras: {} });
   const [initial, setInitial] = useState(null);         // the dashboard form starts from what the story showed
   const go = (s) => { setStage(s); window.scrollTo(0, 0); };
-  const tell = async (p, planOverride) => {
+  const tell = async (p, planOverride, keepStart) => {
+    if (!keepStart) setStartAt(null);
     const plan = planOverride ? { ...planOverride, models: null } : planNow.current;
     go("working");
     setFlow({ phase: 0, error: null, extras: {} });
@@ -2374,6 +2796,18 @@ function App() {
       go("story");
     } catch (e) { setFlow((f) => ({ ...f, error: e.message })); }
   };
+  //Phase 38: a shared link (?story=...) opens that story straight away, at the shared card
+  const [startAt, setStartAt] = useState(null);
+  const shared = useRef(readStoryLink(location.search));
+  useEffect(() => {
+    const sh = shared.current;
+    if (!sh || !status) return;
+    shared.current = null;
+    history.replaceState(null, "", location.pathname);
+    const p = { name: sh.name, source: status.demo ? "stored" : "yahoo", holdings: sh.holdings };
+    const np = { ...plan, caution: sh.caution || plan.caution, value: sh.value || plan.value };
+    setPlanState(np); setPick(p); setStartAt(sh.card); tell(p, np, true);
+  }, [status]);
   const [saved, setSaved] = useState(null);
   //the landing's preview: the first preset, which the demo has already computed
   useEffect(() => {
@@ -2425,11 +2859,12 @@ function App() {
         onExample=${() => { const ex = examples[0]; setPick(ex); tell(ex); }}
         onTell=${(p) => { setPick(p); tell(p); }}
         onResume=${() => { setPick(last.pick); setPlanState({ ...plan, ...last.plan }); tell(last.pick, last.plan); }}
+        onWatch=${(w) => { setPick(w.pick); setPlanState({ ...plan, ...w.plan }); tell(w.pick, w.plan); }}
         onPick=${(p) => { setPick(p); if (p.value) setPlan({ ...plan, value: p.value }); go("settings"); }} /></main>` : null}
     ${stage === "settings" && pick ? html`<main class="flowwrap"><${Settings} pick=${pick} plan=${plan} setPlan=${setPlan} status=${status}
         onBack=${() => go("welcome")} onGo=${() => tell(pick)} /></main>` : null}
     ${stage === "working" && pick ? html`<main class="flowwrap"><${Working} pick=${pick} phase=${flow.phase} error=${flow.error} onBack=${() => go("welcome")} /></main>` : null}
-    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail}
+    ${stage === "story" && pick && result ? html`<main class="flowwrap"><${Story} pick=${pick} plan=${plan} r=${result} extras=${flow.extras} detail=${settings.detail} startAt=${startAt}
         onDone=${() => { go("dashboard"); setTab("overview"); }} onRestart=${() => go("welcome")}
         onChangePlan=${(d) => { const np = { ...plan, value: Number(d.value), caution: d.caution }; setPlan(np); tell(pick, np); }}
         onApply=${(a) => { const p = { ...pick, name: pick.name.replace(/( \((calmer|your) mix\))?$/, ` (${a.label || "calmer mix"})`),

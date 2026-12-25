@@ -1,0 +1,89 @@
+{
+ "cases": {
+  "kernel_scenario": {
+   "results": [
+    1.2909053522213543,
+    1.895045827591278,
+    0.01274657060665415,
+    0.018806686438469843
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 70995451
+  },
+  "garch_fit": {
+   "results": [
+    100.48613152736384,
+    0.12572191366705843,
+    1.686706330161769e-13,
+    1000,
+    3122.236700571614
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 187536072
+  },
+  "hmm_fit": {
+   "results": [
+    2,
+    5927.221124576301,
+    0.7858510734758499,
+    2.198006181684533
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 539564146
+  },
+  "factor_fit": {
+   "results": [
+    0.004742271843635404,
+    -1.7592944788352445
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 139084915
+  },
+  "dependence": {
+   "results": [
+    0.2044589771094752,
+    0.2393886336667151,
+    0.11888928052217822,
+    0.11386666666666737,
+    0.17782222222222294
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 96463642
+  },
+  "ledoit_wolf": {
+   "results": [
+    0.050413467413372666,
+    125.19010783420578,
+    0.0672786078826477
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 60657411
+  },
+  "heston_price": {
+   "results": [
+    2700.7060700792345
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 733127279
+  },
+  "engine_ci": {
+   "results": [
+    0.016385909653458586,
+    0.019285705813401086,
+    0.0135577864322887,
+    0.016788893957345615
+   ],
+   "rel_tol": 1e-08,
+   "instructions": 16836642954
+  }
+ },
+ "assets": {
+  "app.js": 86016,
+  "engine.js": 4096,
+  "imports.js": 8192,
+  "style.css": 10240,
+  "index.html": 1024,
+  "engine/qre.wasm": 3072
+ },
+ "note": "Expected results and page-weight budgets for tools/perf_gate.py (Phase 39). Instruction counts are informational: the gate compares against the base branch built in the same CI job."
+}
