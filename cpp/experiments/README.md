@@ -37,6 +37,7 @@ One folder per experiment, each with its code, a `results/` folder of CSV files 
 | 29 | Does the redesign get a visitor to the answer, and explain it? | usability | js |
 | 30 | Which VaR method can be trusted for a book with options? | options | cpp |
 | 31 | Do background jobs survive workers that crash? | job-durability | py |
+| 32 | Where does the risk service spend its time under load, and what does each fix buy? | service-load | cpp, py |
 | 33 | Does telling the results as a story show less at once, without leaving anything out? | guided-flow | js |
 | 34 | Can a first-time visitor see their first number in under a minute? | pitch-check | js |
 | 35 | Can people bring their holdings in instead of typing them? | import-check | js |

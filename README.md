@@ -90,7 +90,7 @@ Compose also starts Postgres and Redis for accounts and background jobs (Phase 2
 | 24 | User-friendly app: Simple / Expert, plain-English summary, tabs, explanations, phone layout | 29: does the redesign get a visitor to the answer | Done |
 | 25 | Options in the portfolio: Greeks, delta to full-repricing VaR, implied-volatility moves | 30: which VaR method can be trusted for a book with options | Done |
 | 26 | Backend: accounts, saved portfolios, background jobs on Postgres and Redis | 31: do jobs survive workers that crash | Done |
-| 27 | Risk service: C++ HTTP/JSON API, OpenAPI, Prometheus metrics and tracing, load testing, Python package | 32: where the service spends its time under load | In progress |
+| 27 | Risk service: C++ HTTP/JSON API, OpenAPI, Prometheus metrics and tracing, load testing, Python package (pybind11 wheels) | 32: where the service spends its time under load | Done |
 | 28 | Guided flow: pick a portfolio, two questions, then the results told one card at a time | 33: does a story show less at once without leaving anything out | Done |
 | 29 | One-sentence pitch: landing with a live example, one-click example, three detail levels, remembered settings, dark mode | 34: can a first-time visitor see their first number in under a minute | Done |
 | 30 | Connect your portfolio: broker export files, pasted tables and screenshots, read in the browser; latest prices for share counts | 35: can people bring their holdings in instead of typing them | Done |
@@ -136,6 +136,7 @@ Two changes from the original plan:
 - **Guided flow:** a story card shows a quarter of the words and numbers of the full page's first screen on a laptop, every card fits one screen on a laptop or phone, and every figure of the summary is still told. Presets reach their first card in under 0.1 s on a tenth of a CPU core.
 - **Usability:** on a phone the answer moved from 1,343 px down the page to 413, the page became a fifth as long, and 30 of 31 technical terms gained an explanation where they appear (none had one before).
 - **Hosting:** on a tenth of a CPU core, a full eight-model analysis takes 275 seconds. Computing the examples when the image is built made them take 3 milliseconds, and refusing requests beyond a short queue kept the longest wait at 22 seconds under any load, against 85 and growing without a limit.
+- **The risk service under load:** giving each worker thread its own connection let 8 idle browser-style connections starve every busy client; a poller that hands out one request at a time never starved anyone but was 2.6 times slower for a busy client, and a 200 µs linger won most of that back (39,000 → 60,000–65,000 requests a second). Looking cache hits up by their raw bytes made them 9 to 34 times faster. The same engine is a Python package, `qre_native`, that matches the pure-Python reference to 1e-12.
 - **Bugs found by experiments, now fixed with regression tests:**
   - GARCH-t degrees of freedom drifting to 10¹⁶
   - a Student-t function that failed on macOS only

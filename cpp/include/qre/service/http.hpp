@@ -20,6 +20,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include "qre/core/exceptions.hpp"
@@ -82,6 +83,11 @@ namespace qre::service::http{
         int request_timeout_ms = 10'000;      //from the first byte of a request to its last
         int idle_timeout_ms = 5'000;          //keep-alive: time to wait for the next request
         int max_requests_per_connection = 10'000;
+        //Request mode: after answering, a worker waits this long for the same connection's next request before
+        //handing it back to the poller, if no other connection is waiting for a worker. 0: never. 200 us took one
+        //busy client per worker from 37k to 65k requests/s with no stall from idle connections (Experiment 32), and
+        //bounds the extra wait of a request that arrives while every worker lingers at 0.2 ms.
+        int linger_us = 200;
     };
 
     struct Stats{
@@ -467,6 +473,16 @@ namespace qre::service::http{
             }
         }
 
+        //Request mode's short wait for a hot connection's next request; never while another connection is queued
+        bool linger(int fd){
+            if(cfg_.linger_us <= 0 || stats_.queued.load() > 0 || stopping_ || fd >= FD_SETSIZE) return false;
+            fd_set r;
+            FD_ZERO(&r);
+            FD_SET(fd, &r);
+            timeval tv{0, static_cast<decltype(tv.tv_usec)>(cfg_.linger_us)};
+            return ::select(fd + 1, &r, nullptr, nullptr, &tv) > 0;
+        }
+
         //Wait until fd is readable (or writable). false on timeout, error or (for reads between requests) stop.
         bool wait_fd(int fd, short ev, int timeout_ms, bool stop_wakes){
             pollfd p[2] = {{fd, ev, 0}, {wake_[0], POLLIN, 0}};
@@ -508,8 +524,9 @@ namespace qre::service::http{
             char chunk[16384];
             bool first = true;
             while(c.served < cfg_.max_requests_per_connection){
-                //in Request mode, a second request is only taken if it already arrived
-                if(per_request && !first && buf.find("\r\n\r\n") == std::string::npos) return true;
+                //in Request mode, a second request is only taken if it already arrived, or arrives within linger_us
+                //while nobody else waits for a worker
+                if(per_request && !first && buf.find("\r\n\r\n") == std::string::npos && !linger(fd)) return true;
                 //1. the head: wait up to idle_timeout for the first byte (Connection mode), then request_timeout
                 std::size_t head_end = std::string::npos;
                 std::chrono::steady_clock::time_point deadline{};
